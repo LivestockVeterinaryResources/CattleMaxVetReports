@@ -64,6 +64,13 @@ never estimated; a bought animal with no purchase date enters at its first recor
 or calving, whichever is first - LVR 2026-12-22) via `cattlemax/metrics/inventory.py` (definitions live there, once). Template:
 `reports/templates/herd_inventory.html`. Plain HTML, not Quarto: no extra install for users.
 
+**Treatment clean-up (2026-12-22)** — the `clean-treatments` skill. Every recorded diagnosis and
+medication spelling maps to a clean name + group in a list the user approves: the shared **master**
+list (`reference/treatment_lists/`, names and groups only, privacy-checked against local herd names)
+or a **herd** list (`data/treatment_lists/<account>/`, gitignored). `cattlemax/treatment_lists.py`
+(review / approve / check / pattern); `cattlemax/build_treatments.py` → `treatments` (one row per
+record, stage on the treatment date), which refuses unless the lists are approved and unchanged.
+
 **Reports (R, legacy)** — `R/export_*.R` → JSON, inlined into `reports/templates/*.html` by
 `R/render_disease_report.R` (generic: template, output, json). Self-contained, emailable.
 `data_flow.html` (how the export becomes the silver tables) and `source_map.html` (all 59 export

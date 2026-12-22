@@ -30,10 +30,10 @@ class SchemaChanged(Exception):
 
 def required(cfg: Config) -> dict[str, list[str]]:
     """{file: [columns]} the pipeline reads, collected from each step's READS."""
-    from . import build_animal_phases, build_cow_lactations, build_herd_presence
+    from . import build_animal_phases, build_cow_lactations, build_herd_presence, build_treatments
     from .wrangle_animals import read_spec
     req: dict[str, list[str]] = {"animals.csv": [s["name"] for s in read_spec(cfg)]}
-    for mod in (build_herd_presence, build_animal_phases, build_cow_lactations):
+    for mod in (build_herd_presence, build_animal_phases, build_cow_lactations, build_treatments):
         for f, cols in mod.READS.items():
             req.setdefault(f, [])
             req[f] += [c for c in cols if c not in req[f]]
