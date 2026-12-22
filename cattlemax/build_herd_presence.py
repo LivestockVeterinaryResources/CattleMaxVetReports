@@ -7,6 +7,20 @@ which date"). RECORDED DATES ONLY (golden rule 13) - nothing is estimated:
   entry_date  purchased animal -> purchase_date (birth_date if the recorded
                                   purchase_date is before birth - flagged
                                   flag_purchase_before_birth, purchase_date kept)
+              purchased, NO purchase_date
+                               -> its first recorded breeding (as the female,
+                                  breedings.animal_id, or as the bull,
+                                  breedings.bull_animal_id) or its first calving
+                                  (dam_animal_id), WHICHEVER COMES FIRST. Rule
+                                  approved by LVR 2026-12-22: an animal used in
+                                  a breeding is counted even if its purchase
+                                  date is missing. entry_source names the event
+                                  ("first_breeding (no purchase_date)" /
+                                  "first_calving (no purchase_date)") so the
+                                  date is never mistaken for a purchase date.
+                                  Events dated before birth are ignored. Not
+                                  counted before that event: no arrival date is
+                                  estimated.
               home-raised      -> birth_date
   exit_date   status Sold      -> sale_date, else its sale ticket's sale_date
               status Dead      -> death_date
@@ -35,7 +49,8 @@ from .config import Config, cm_announce, cm_config
 from .io import read_export_csv, read_silver, to_date, write_silver
 
 # export files/columns this step reads - check_data refuses a pull that lacks them
-READS = {"sale_tickets.csv": ["id", "sale_date"]}
+READS = {"sale_tickets.csv": ["id", "sale_date"],
+         "breedings.csv": ["id", "animal_id", "bull_animal_id", "breeding_date"]}
 
 SCHEMA = pa.schema([
     ("animal_id", pa.string()), ("ear_tag", pa.string()), ("sex", pa.string()),
@@ -64,10 +79,32 @@ def build(cfg: Config) -> pa.Table:
         if dam and d is not None and (dam not in first_calving or d < first_calving[dam]):
             first_calving[dam] = d
 
+    # every recorded breeding date per animal, as the female or as the bull - for
+    # the no-purchase-date rule (LVR 2026-12-22); the earliest on/after birth is used
+    _, b = read_export_csv(cfg.pull_dir / "breedings.csv")
+    breed_dates: dict[str, list] = {}
+    for i in range(len(b["id"])):
+        d = to_date(b["breeding_date"][i])
+        if d is None:
+            continue
+        for k in {b["animal_id"][i], b["bull_animal_id"][i]} - {None, ""}:
+            breed_dates.setdefault(k, []).append(d)
+
+    def first_use(r) -> tuple:
+        """(date, source) of the first breeding or calving on/after birth, or (None, None)."""
+        born = r["birth_date"]
+        cands = [(d, "first_breeding (no purchase_date)") for d in breed_dates.get(r["id"], [])]
+        if first_calving.get(r["id"]) is not None:
+            cands.append((first_calving[r["id"]], "first_calving (no purchase_date)"))
+        cands = [c for c in cands if born is None or c[0] >= born]
+        return min(cands) if cands else (None, None)
+
     rows = []
     for r in a:
         if r["purchased"]:
             ent, esrc = r["purchase_date"], "purchase_date"
+            if ent is None:
+                ent, esrc = first_use(r)
         else:
             ent, esrc = r["birth_date"], "birth_date"
         if ent is None:
@@ -92,7 +129,7 @@ def build(cfg: Config) -> pa.Table:
             raise ValueError(f"unexpected status {r['status']!r} - presence rules cover Active/Sold/Dead only")
         why = []
         if ent is None:
-            why.append("no " + ("purchase_date" if r["purchased"] else "birth_date"))
+            why.append("no purchase_date, breeding or calving" if r["purchased"] else "no birth_date")
         if xt and xd is None:
             why.append("no " + ("sale date" if xt == "sold" else "death_date"))
         rows.append({
@@ -111,6 +148,7 @@ def build(cfg: Config) -> pa.Table:
     print("placed on the calendar:", sum(r["placed"] for r in rows), "of", len(rows))
     for k, v in nots.most_common():
         print(f"  not placed - {k}: {v}")
+    print("entry sources:", dict(Counter(r["entry_source"] for r in rows)))
     print("exit sources:", dict(Counter(r["exit_source"] for r in rows if r["exit_type"])))
     print("purchase dated before birth (counted from birth, flagged):",
           sum(r["flag_purchase_before_birth"] for r in rows))

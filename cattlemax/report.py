@@ -81,6 +81,10 @@ def herd_inventory(cfg: Config) -> Path:
         "method": [
             "Present on a date: entered on or before it (purchase date if bought, birth date if born here) "
             "and not yet sold or dead. Reference (pedigree-only) animals are never counted.",
+            "Bought with no purchase date: counted from the animal's first recorded breeding (as cow or "
+            "bull) or first calving, whichever comes first (rule approved by LVR, 2026-12-22). It is not "
+            f"counted before that date. Animals entered this way: "
+            f"{sum(1 for r in pres if (r['entry_source'] or '').endswith('(no purchase_date)'))}.",
             "Exit dates: sale date, or the sale ticket's date when the animal has no sale date; death date. "
             "Nothing is estimated - an animal with no recorded date is left out and listed below.",
             f"Counts start {first.isoformat()}, the month of the first recorded sale or death in this export. "

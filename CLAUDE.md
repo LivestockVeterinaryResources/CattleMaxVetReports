@@ -60,7 +60,8 @@ no counts, no dates, no farm names. A real-herd file in a tracked path is a leak
 **Python reports (2026-12-21)** — `python -m cattlemax.report` renders the first standard
 report, `herd_inventory` (head count by stage per month; sold and died per month; chart with hover +
 table for each), from `herd_presence` (recorded entry/exit dates only; unplaceable animals listed,
-never estimated) via `cattlemax/metrics/inventory.py` (definitions live there, once). Template:
+never estimated; a bought animal with no purchase date enters at its first recorded breeding
+or calving, whichever is first - LVR 2026-12-22) via `cattlemax/metrics/inventory.py` (definitions live there, once). Template:
 `reports/templates/herd_inventory.html`. Plain HTML, not Quarto: no extra install for users.
 
 **Reports (R, legacy)** — `R/export_*.R` → JSON, inlined into `reports/templates/*.html` by
