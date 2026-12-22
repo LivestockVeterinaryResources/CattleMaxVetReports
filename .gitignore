@@ -1,0 +1,79 @@
+# ---- Client data: NEVER commit real herd exports ----
+# CattleMax pulls are dropped into data/ locally; keep them out of git.
+# Ignore the *contents* of data/ (not the dir itself) so the docs below stay tracked.
+data/*
+!data/.gitkeep
+!data/README.md
+
+# ---- Rendered review docs embed client data (cow names/ids) - never commit ----
+# The .qmd source (code only) stays tracked; its rendered output does not.
+/lactation_review.html
+/lactation_review_files/
+lactation_review.knit.md
+
+# History files
+.Rhistory
+.Rapp.history
+
+# Session Data files
+.RData
+.RDataTmp
+
+# User-specific files
+.Ruserdata
+
+# Example code in package build process
+*-Ex.R
+
+# Output files from R CMD build
+/*.tar.gz
+
+# Output files from R CMD check
+/*.Rcheck/
+
+# RStudio files
+.Rproj.user/
+
+# produced vignettes
+vignettes/*.html
+vignettes/*.pdf
+
+# OAuth2 token, see https://github.com/hadley/httr/releases/tag/v0.3
+.httr-oauth
+
+# knitr and R markdown default cache directories
+*_cache/
+/cache/
+
+# Temporary files created by R markdown
+*.utf8.md
+*.knit.md
+
+# R Environment Variables
+.Renviron
+
+# pkgdown site
+docs/
+
+# translation temp files
+po/*~
+
+# RStudio Connect folder
+rsconnect/
+
+# Cow lactations report embeds client data
+/cow_lactations_report.html
+/cow_lactations_report_files/
+
+/.quarto/
+**/*.quarto_ipynb
+
+# ---- Rendered reports embed client data - never commit ----
+# Only the templates (code, no data) are tracked; anything rendered into reports/ stays local.
+reports/*
+!reports/templates/
+
+# Python bytecode
+__pycache__/
+*.pyc
+.venv/

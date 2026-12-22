@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Herd Disease Report</title>
+<style>
+/* LVR clinical report styling. Neutral greys carry the page; a single bright
+   red is reserved for things a reader must not miss. */
+:root{
+  --alert:#d21f26; --alert-deep:#a5161c; --alert-soft:#fdecec; --ui:#33363a; --ui-2:#666b71;
+  --paper:#f4f5f6; --panel:#ffffff; --ink:#16181a; --ink-2:#4b5157; --ink-3:#848a90;
+  --rule:#dcdfe2; --rule-2:#eceef0; --bar:#585e64; --bar-2:#b4bac0; --grid:#e8eaec; --axis:#9aa0a6;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --alert:#ff5a5f; --alert-deep:#d21f26; --alert-soft:#3a1416; --ui:#d5d8db; --ui-2:#959ba1;
+  --paper:#141618; --panel:#1c1f22; --ink:#eef0f2; --ink-2:#adb4ba; --ink-3:#7d848a;
+  --rule:#2c3034; --rule-2:#232629; --bar:#b0b6bc; --bar-2:#5a6066; --grid:#232629; --axis:#767c82;}}
+:root[data-theme="dark"]{
+  --alert:#ff5a5f; --alert-deep:#d21f26; --alert-soft:#3a1416; --ui:#d5d8db; --ui-2:#959ba1;
+  --paper:#141618; --panel:#1c1f22; --ink:#eef0f2; --ink-2:#adb4ba; --ink-3:#7d848a;
+  --rule:#2c3034; --rule-2:#232629; --bar:#b0b6bc; --bar-2:#5a6066; --grid:#232629; --axis:#767c82;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);
+  font-family:ui-sans-serif,system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.55}
+.wrap{max-width:1180px;margin:0 auto;padding:0 26px 64px}
+.cond{font-family:"Arial Narrow","Roboto Condensed",sans-serif;font-stretch:condensed}
+header{border-bottom:2px solid var(--alert);padding:26px 0 16px}
+.brandline{display:flex;align-items:baseline;gap:13px;flex-wrap:wrap}
+.wordmark{font-family:"Arial Narrow","Roboto Condensed",sans-serif;font-stretch:condensed;
+  text-transform:uppercase;letter-spacing:.2em;font-weight:700;font-size:clamp(19px,2.4vw,27px);
+  margin:0;color:var(--alert)}
+.herdname{margin-left:auto;font-family:"Arial Narrow","Roboto Condensed",sans-serif;
+  font-stretch:condensed;text-transform:uppercase;letter-spacing:.1em;font-weight:700;
+  font-size:clamp(14px,1.7vw,18px);color:var(--ink)}
+.doctype{font-family:"Arial Narrow","Roboto Condensed",sans-serif;font-stretch:condensed;
+  text-transform:uppercase;letter-spacing:.2em;font-size:11.5px;color:var(--ink-3);font-weight:700}
+h1{margin:9px 0 6px;font-size:clamp(22px,2.9vw,31px);font-weight:640;letter-spacing:-.02em}
+.sub{margin:0;color:var(--ink-2);font-size:14.5px;max-width:76ch}
+.stamp{margin-top:12px;display:flex;flex-wrap:wrap;gap:6px 18px;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;color:var(--ink-3)}
+.stamp b{color:var(--ink-2)}
+h2{font-family:"Arial Narrow","Roboto Condensed",sans-serif;font-stretch:condensed;text-transform:uppercase;
+  letter-spacing:.1em;font-size:15px;font-weight:700;margin:34px 0 4px;padding-bottom:6px;border-bottom:1px solid var(--rule)}
+.lede{color:var(--ink-2);font-size:14px;margin:8px 0 16px;max-width:80ch}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;
+  background:var(--rule);border:1px solid var(--rule);margin-bottom:8px}
+.stat{background:var(--panel);padding:12px 14px;border-top:2px solid var(--ui)}
+.stat.hot{border-top-color:var(--alert)}
+.stat .k{font-family:"Arial Narrow","Roboto Condensed",sans-serif;font-stretch:condensed;font-size:11px;
+  letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);font-weight:700}
+.stat .v{font-size:27px;font-weight:640;letter-spacing:-.02em;margin-top:2px;font-variant-numeric:tabular-nums;line-height:1.1}
+.stat .n{font-size:12px;color:var(--ink-3);margin-top:2px}
+.stat.kpi{padding-bottom:10px}
+.kpi .v{display:flex;align-items:baseline;gap:7px}
+.delta{font-size:12px;line-height:1}
+.delta.up{color:var(--alert)}
+.delta.down{color:var(--ink-3)}
+.delta.flat{color:var(--ink-3)}
+.kchart{display:flex;align-items:flex-end;gap:2px;height:34px;margin:7px 0 2px}
+.kb{display:flex;align-items:flex-end;justify-content:center;height:100%}
+.kbar{display:block;width:100%;background:var(--bar-2);min-height:2px}
+.kbar.now{background:var(--ui)}
+.kbar.thin{background:var(--bar-2);opacity:.28}
+.kbar.none{height:2px;background:var(--rule)}
+.kyrs{display:flex;justify-content:space-between;font-size:10px;color:var(--ink-3);
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+th{font-family:"Arial Narrow","Roboto Condensed",sans-serif;font-stretch:condensed;text-transform:uppercase;
+  letter-spacing:.07em;font-size:11px;color:var(--ink-3);text-align:right;padding:7px 9px;
+  border-bottom:1.5px solid var(--rule);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td{padding:5px 9px;border-bottom:1px solid var(--rule-2);text-align:right;white-space:nowrap}
+td:first-child{font-weight:600}
+tr.phase-head td{background:var(--rule-2);font-family:"Arial Narrow","Roboto Condensed",sans-serif;
+  font-stretch:condensed;text-transform:uppercase;letter-spacing:.1em;font-size:11.5px;font-weight:700;
+  color:var(--ink-2);border-bottom:1px solid var(--rule)}
+.hi{color:var(--alert);font-weight:700}
+.bar-cell{position:relative;min-width:120px}
+.bar-cell .b{position:absolute;left:9px;top:50%;transform:translateY(-50%);height:11px;background:var(--bar-2)}
+.bar-cell span{position:relative}
+.card{background:var(--panel);border:1px solid var(--rule);padding:13px 15px 8px;margin-bottom:16px;overflow-x:auto}
+.card h3{margin:0 0 2px;font-family:"Arial Narrow","Roboto Condensed",sans-serif;font-stretch:condensed;
+  text-transform:uppercase;letter-spacing:.09em;font-size:13px;font-weight:700}
+.card p.cap{margin:0 0 8px;font-size:12px;color:var(--ink-3)}
+svg{display:block;width:100%;height:auto}
+.warn{border-left:3px solid var(--alert);background:var(--alert-soft);padding:11px 14px;font-size:13px;
+  color:var(--ink-2);margin:14px 0}
+.note{font-size:12.5px;color:var(--ink-3);max-width:84ch;margin:10px 0}
+.comp{border:1px solid var(--rule);background:var(--panel);margin-bottom:6px}
+.comp>summary{cursor:pointer;padding:9px 13px;display:flex;justify-content:space-between;
+  align-items:baseline;gap:14px;list-style:none;flex-wrap:wrap}
+.comp>summary::-webkit-details-marker{display:none}
+.comp>summary::before{content:"\25B8";color:var(--ink-3);margin-right:8px;font-size:11px}
+.comp[open]>summary::before{content:"\25BE"}
+.comp[open]>summary{border-bottom:1px solid var(--rule-2)}
+.cname{font-weight:640;font-size:14px}
+.cmeta{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;color:var(--ink-3)}
+.comptbl{margin:0}
+.comptbl th{font-size:10.5px;padding:6px 13px}
+.comptbl td{padding:4px 13px}
+td.rawdx{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;font-weight:400}
+.spark{height:22px;width:auto;max-width:150px;display:block;margin-left:auto}
+.sparkcell{padding-top:6px;padding-bottom:2px}
+.sparkhead{text-align:right;min-width:150px}
+td.yr{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;color:var(--ink-3)}
+tr.dormant td.rawdx{color:var(--ink-3)}
+.tag-old{font-size:9.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
+  padding:1px 5px;border:1px solid var(--alert);color:var(--alert);border-radius:2px;white-space:nowrap}
+.verdict{border:1px solid var(--rule);border-left:4px solid var(--alert);background:var(--panel);
+  padding:14px 18px;margin:6px 0 4px}
+.verdict.ok{border-left-color:var(--ui-2)}
+.vh{font-family:"Arial Narrow","Roboto Condensed",sans-serif;font-stretch:condensed;
+  text-transform:uppercase;letter-spacing:.09em;font-size:14px;font-weight:700;color:var(--alert);
+  margin-bottom:7px}
+.verdict.ok .vh{color:var(--ink)}
+.verdict ul{margin:0;padding-left:19px}
+.verdict li{margin-bottom:6px;font-size:14px;color:var(--ink-2)}
+.verdict li b{color:var(--ink)}
+.verdict p{margin:8px 0 0;font-size:13.5px;color:var(--ink-2)}
+.xmore{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;
+  color:var(--alert);white-space:nowrap}
+.vgood{color:var(--ink-3)!important;font-size:13px!important}
+.facet.flagged{border-color:var(--alert);border-width:1.5px}
+.tag-watch{font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+  padding:1px 6px;background:var(--alert);color:#fff;border-radius:2px;vertical-align:2px}
+.tag-good{font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+  padding:1px 6px;border:1px solid var(--ui-2);color:var(--ink-3);border-radius:2px;vertical-align:2px}
+.wnow{font-size:12px;font-weight:700;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.lg{display:inline-block;width:16px;height:3px;vertical-align:middle;margin-right:3px}
+.lg-cur{background:var(--alert)} .lg-base{background:var(--bar-2)}
+.facets{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;margin-top:6px}
+.facet{border:1px solid var(--rule-2);padding:8px 10px 4px;background:var(--panel)}
+.facet h4{margin:0 0 1px;font-family:"Arial Narrow","Roboto Condensed",sans-serif;font-stretch:condensed;
+  text-transform:uppercase;letter-spacing:.07em;font-size:12px;font-weight:700;color:var(--ink)}
+.key{display:inline-flex;align-items:center;gap:6px;margin-right:18px;
+  font-size:12px;color:var(--ink-2);letter-spacing:.02em}
+.facet p.fcap{margin:0 0 4px;font-size:11px;color:var(--ink-3);
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.tick{font-size:10.5px;fill:var(--axis);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.slab{font-size:11.5px;font-weight:700;fill:var(--ink-2)}
+@media print{body{background:#fff}.wrap{max-width:none}h2{page-break-after:avoid}.card{page-break-inside:avoid}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="brandline">
+    <p class="wordmark">LVR</p>
+    <span class="doctype">Herd Health Report</span>
+    <span class="herdname" id="s-herd"></span>
+  </div>
+  <h1>Disease incidence, timing and outcome</h1>
+  <p class="sub">Every therapeutic treatment on the operation, grouped into disease
+  <b>cases</b> rather than counted as treatments, and placed against the number of animals
+  actually at risk in each production phase.</p>
+  <div class="stamp">
+    <span>pull <b id="s-pull"></b></span><span>pulled <b id="s-date"></b></span>
+    <span>cases <b id="s-first"></b> to <b id="s-last"></b></span>
+    <span>episode gap <b id="s-gap"></b> days</span>
+    <span>death window <b id="s-dw"></b> days</span>
+  </div>
+</header>
+
+<!-- SUPPRESSED 2026-08-14 (LVR): the current-group-vs-baseline verdict and watch
+     curves are commented out, not deleted. She does not trust the comparison and
+     there was no time to work it through. The underlying data is still computed
+     and still in the JSON (watch, watchExcluded) - nothing was discarded. To bring
+     it back, uncomment this block AND the matching JS block below.
+
+<div id="verdict"></div>
+<h2>Where the current groups stand right now</h2>
+<p class="lede">Each panel compares the group on the ground today against the same phase in the
+previous <span id="k-base"></span> years, <b>at the same day of the phase</b>. The current group has
+not finished, so its final rate is unknowable &mdash; but where it sits today against where previous
+groups sat on the same day is answerable, and it is the question worth asking.</p>
+<div id="watch"></div>
+<p class="note">The line is cumulative: the share of the group treated for that disease at least once
+by that day of the phase. The denominator at each day counts only animals still at risk on that day,
+so a part-finished group is never measured against a completed one. The vertical marker is how far
+into the phase the current group has actually got; nothing is drawn beyond it.
+A <b>case</b> is a run of therapeutic treatments on one animal for one disease &mdash; treatments
+closer together than the episode gap are the same case.</p>
+-->
+<p class="note">A <b>case</b> is a run of therapeutic treatments on one animal for one disease
+&mdash; treatments closer together than the episode gap are the same case.</p>
+
+<h2>Trend across cohorts</h2>
+<p class="lede">Each point is a group that entered the phase together, so a Spring and a Fall calving
+are never averaged into one number that describes neither. <b>One panel per disease, each on its own
+scale</b> &mdash; the patterns differ far more than the levels do. Hollow points are cohorts still in
+the phase, whose figures will rise.</p>
+<p class="note" id="trend-note"></p>
+<div id="trend"></div>
+
+<h2>How much disease, by production phase</h2>
+<p class="lede">The headline number is the <b>attack rate</b> &mdash; the share of animals entering a
+phase that had at least one case during it. This is deliberately not a per-day rate: risk is not
+spread evenly through a phase, so a per-day figure understates diseases that strike early.</p>
+<div class="card"><table id="tbl-inc"></table></div>
+<p class="note" id="note-inc"></p>
+
+<h2>When in the phase disease strikes</h2>
+<p class="lede">Cases by day of phase &mdash; days since birth for calves, days since weaning for
+growers. This is what makes the timing actionable: two diseases with a similar attack rate can need
+completely different intervention points.</p>
+<p class="note">These timing charts use only animals that were
+<b>here for the event the clock starts on</b>. An animal bought at eighteen months has no weaning we
+witnessed, so her day 40 is forty days after she arrived, not forty days after weaning &mdash; mixing
+the two would smear the curve. Those animals are dropped from <i>both</i> the cases and the animals-at-risk,
+never from one side only, and are counted below. They remain in every attack rate on this page.</p>
+<div class="card"><table id="tbl-clock"></table></div>
+<div id="charts"></div>
+
+<h2>What happened to the animals</h2>
+<div class="card"><table id="tbl-out"></table></div>
+<div class="card"><table id="tbl-dis"></table></div>
+
+<h2>What each disease group is made of</h2>
+<p class="lede">The group names above are ours, not CattleMax's. Below is every raw diagnosis the
+practice actually typed, and which group it was rolled into &mdash; so you can see exactly what has
+been combined and challenge it. Nothing was discarded to build these groups.</p>
+<div id="composition"></div>
+
+<h2>What this report does not know</h2>
+<div class="warn" id="caveats"></div>
+<p class="note">Nothing has been discarded to produce these figures. Treatments with no diagnosis
+recorded are reported as <b>Unknown disease</b> rather than dropped, so they still count against
+every rate. Every record excluded anywhere in the pipeline is listed in the exclusions ledger that
+ships beside the data.</p>
+</div>
+
+<script>
+const D = /*__DATA__*/;
+const esc=s=>String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const cssv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const PH=["Calf","Growing","Cow","Breeding"];
+document.getElementById("s-herd").textContent=D.herd;
+document.getElementById("s-pull").textContent=D.pull;
+document.getElementById("s-date").textContent=D.pulled;
+document.getElementById("s-gap").textContent=D.caseGap;
+document.getElementById("s-dw").textContent=D.deathWindow;
+document.getElementById("s-first").textContent=D.firstCase;
+document.getElementById("s-last").textContent=D.lastCase;
+
+/* ---- CURRENT GROUPS vs the previous N years, at the same day of phase ----
+   SUPPRESSED 2026-08-14 (LVR) - see the matching comment in the markup above.
+   Held behind a disabled guard rather than deleted (a block comment would be
+   closed early by the nested comment inside). Set SHOW_WATCH to true, and
+   uncomment the markup block above, to restore it. */
+const SHOW_WATCH=false;
+if(SHOW_WATCH){
+document.getElementById("k-base").textContent=D.baseYears;
+const alarms=D.watch.filter(w=>w.alarm);
+const betters=D.watch.filter(w=>w.better);
+document.getElementById("verdict").innerHTML = alarms.length
+  ? `<div class="verdict bad"><div class="vh">${alarms.length} thing${alarms.length===1?"":"s"} to look at now</div>
+      <ul>${alarms.sort((a,b)=>b.ratio-a.ratio).map(w=>
+        `<li><b>${esc(w.disease)}</b> in <b>${esc(w.phase.toLowerCase())}s</b> &mdash;
+         ${w.curAt.toFixed(1)}% of the ${esc(w.cohort)} group by day ${w.now},
+         against ${w.baseAt.toFixed(1)}% for the previous ${D.baseYears} years at the same point.
+         <span class="xmore">${w.ratio.toFixed(1)}&times; · ${w.casesCur} animals</span></li>`).join("")}</ul>
+      ${betters.length?`<p class="vgood">Better than the last ${D.baseYears} years: `+
+        betters.map(w=>`${esc(w.disease)} in ${esc(w.phase.toLowerCase())}s`).join(", ")+`.</p>`:""}
+     </div>`
+  : `<div class="verdict ok"><div class="vh">Nothing is running above the previous ${D.baseYears} years</div>
+     <p>Every current group is tracking at or below where the last ${D.baseYears} years sat at the
+     same day of the phase.</p></div>`;
+
+const WW=520,WH=210,WM={t:18,r:16,b:40,l:46};
+document.getElementById("watch").innerHTML=PH.map(p=>{
+  const ws=D.watch.filter(w=>w.phase===p);
+  if(!ws.length)return"";
+  const facets=ws.map(w=>{
+    const C={alert:cssv("--alert"),bar:cssv("--bar-2"),grid:cssv("--grid"),
+             axis:cssv("--axis"),panel:cssv("--panel"),ink:cssv("--ink"),lab:cssv("--ink-3")};
+    const cur=w.cur.map(v=>v==null?null:+v), base=w.base.map(v=>v==null?null:+v);
+    const mx=Math.max(...cur.filter(v=>v!=null),...base.filter(v=>v!=null),1)*1.15;
+    const nx=Math.max(base.length,cur.length);
+    const X=i=>WM.l+(i/(nx-1||1))*(WW-WM.l-WM.r);
+    const Y=v=>WH-WM.b-(v/mx)*(WH-WM.t-WM.b);
+    const path=a=>a.map((v,i)=>v==null?null:`${X(i).toFixed(1)},${Y(v).toFixed(1)}`)
+                   .filter(Boolean).join(" ");
+    let o="";
+    [0,mx/2,mx].forEach(v=>{o+=`<line x1="${WM.l}" y1="${Y(v)}" x2="${WW-WM.r}" y2="${Y(v)}" stroke="${C.grid}"/>
+      <text class="tick" x="${WM.l-6}" y="${Y(v)+4}" text-anchor="end">${v.toFixed(mx<6?1:0)}%</text>`;});
+    o+=`<polyline points="${path(base)}" fill="none" stroke="${C.bar}" stroke-width="2.5"/>`;
+    o+=`<polyline points="${path(cur)}" fill="none" stroke="${C.alert}" stroke-width="2.5"/>`;
+    /* where the current group has actually got to */
+    const xi=cur.length-1, xn=X(xi);
+    o+=`<line x1="${xn.toFixed(1)}" y1="${WM.t-4}" x2="${xn.toFixed(1)}" y2="${WH-WM.b}"
+        stroke="${C.ink}" stroke-dasharray="3 3" stroke-opacity=".45"/>`;
+    o+=`<text class="tick" x="${xn.toFixed(1)}" y="${WM.t-7}" text-anchor="middle" fill="${C.lab}">day ${w.now}</text>`;
+    if(cur[xi]!=null){
+      o+=`<circle cx="${xn.toFixed(1)}" cy="${Y(cur[xi]).toFixed(1)}" r="4.5" fill="${C.alert}"/>
+          <text class="wnow" x="${(xn-7).toFixed(1)}" y="${(Y(cur[xi])-9).toFixed(1)}" text-anchor="end"
+            fill="${C.alert}">${cur[xi].toFixed(1)}%</text>`;}
+    const bi=Math.min(xi,base.length-1);
+    if(base[bi]!=null){
+      o+=`<circle cx="${xn.toFixed(1)}" cy="${Y(base[bi]).toFixed(1)}" r="4" fill="${C.bar}"/>
+          <text class="tick" x="${(xn-7).toFixed(1)}" y="${(Y(base[bi])+14).toFixed(1)}" text-anchor="end">${base[bi].toFixed(1)}%</text>`;}
+    [0,Math.round(nx/2),nx-1].forEach(i=>o+=
+      `<text class="tick" x="${X(i).toFixed(1)}" y="${WH-WM.b+15}" text-anchor="middle">${i*w.step}</text>`);
+    o+=`<text class="tick" x="${WW-WM.r}" y="${WH-WM.b+30}" text-anchor="end">day of phase</text>`;
+    o+=`<line x1="${WM.l}" y1="${WH-WM.b}" x2="${WW-WM.r}" y2="${WH-WM.b}" stroke="${C.axis}"/>`;
+    return `<div class="facet${w.alarm?" flagged":""}">
+      <h4>${esc(w.disease)}${w.alarm?' <span class="tag-watch">watch</span>':
+        w.better?' <span class="tag-good">better</span>':""}</h4>
+      <p class="fcap">${w.curAt.toFixed(1)}% now vs ${w.baseAt.toFixed(1)}% prior ${D.baseYears} yr
+        ${w.ratio!=null?"· "+w.ratio.toFixed(1)+"×":""} · ${w.casesCur} animals</p>
+      <svg viewBox="0 0 ${WW} ${WH}" role="img" aria-label="${esc(w.disease)} current vs baseline">${o}</svg></div>`;
+  }).join("");
+  const w0=ws[0];
+  return `<div class="card"><h3>${esc(p)} &mdash; ${esc(w0.cohort)}, ${w0.nCur} animals</h3>
+    <p class="cap"><span class="lg lg-cur"></span> this group &nbsp;
+      <span class="lg lg-base"></span> previous ${D.baseYears} years (${esc(w0.baseCohorts)}, ${w0.nBase} animals).
+      Dashed line is how far this group has got.</p>
+    <div class="facets">${facets}</div></div>`;
+}).join("");
+}  /* ---- end suppressed watch block ---- */
+
+document.getElementById("trend-note").textContent=
+  `Trends start at ${D.fromYear}. ${D.cohortsBefore.toLocaleString()} animal-phases began before `+
+  `that and are excluded here — they sit in the ragged start of the CattleMax record, where `+
+  `treatments were not yet being captured, so including them would show a false improvement.`;
+
+/* ---- trend across cohorts, FACETED BY DISEASE with free y axes ---- */
+const TW=520,TH=190,TM={t:20,r:14,b:46,l:46};
+document.getElementById("trend").innerHTML=PH.map(p=>{
+  const all=D.trend.filter(t=>t.phase===p);
+  const cohorts=[...new Set(all.map(t=>t.sort))].sort((a,b)=>a-b);
+  if(cohorts.length<2)return"";
+  /* the x axis is the YEAR; Spring and Fall are two separate lines, so a
+     season with a persistently worse rate shows as a gap between the lines
+     rather than as a saw-tooth on one line */
+  const yr=s=>Math.floor(s/10), sea=s=>(s%10===1?"Spring":"Fall");
+  const years=[...new Set(cohorts.map(yr))].sort((a,b)=>a-b);
+  if(years.length<2)return"";
+  const lbl={}; all.forEach(t=>{lbl[t.sort]=t.cohort;});
+  const nAn={}; all.filter(t=>t.disease==null).forEach(t=>{nAn[t.sort]=t.animals;});
+  const dzs=[...new Set(all.filter(t=>t.disease!=null).map(t=>t.disease))];
+  const C={alert:cssv("--alert"),grid:cssv("--grid"),axis:cssv("--axis"),
+           panel:cssv("--panel"),lab:cssv("--ink-3"),ink:cssv("--ink")};
+  const SER=[{name:"Spring",code:1,col:C.alert,dash:""},
+             {name:"Fall",  code:2,col:C.ink,  dash:"5 3"}];
+  const X=y=>TM.l+(years.indexOf(y)/(years.length-1||1))*(TW-TM.l-TM.r);
+  /* each disease gets its OWN y scale: a 2% disease and a 20% one cannot
+     share an axis without the small one flattening to nothing */
+  const facets=dzs.map(dz=>{
+    const series=SER.map(s=>({...s,pts:cohorts.filter(c=>c%10===s.code).map(c=>{
+      const r=all.find(t=>t.sort===c&&t.disease===dz);
+      /* hollow = the point can still MOVE: at least a tenth of the group was
+         still in the phase at the pull date. A sold animal never completes the
+         phase but her figure is final, so !completed is the wrong test. */
+      return r?{x:yr(c),y:r.attack,open:r.stillIn>=r.animals*0.1,n:r.animals,
+                cases:r.cases,fatal:r.fatal,day:r.medDay}:null;}).filter(Boolean)}))
+      .filter(s=>s.pts.length);
+    const flat=series.flatMap(s=>s.pts);
+    if(!flat.length||flat.every(q=>q.y===0))return"";
+    const mx=Math.max(...flat.map(q=>q.y),1)*1.25;
+    const Y=v=>TH-TM.b-(v/mx)*(TH-TM.t-TM.b);
+    let o="";
+    [0,mx/2,mx].forEach(v=>{o+=`<line x1="${TM.l}" y1="${Y(v)}" x2="${TW-TM.r}" y2="${Y(v)}" stroke="${C.grid}"/>
+      <text class="tick" x="${TM.l-6}" y="${Y(v)+4}" text-anchor="end">${v.toFixed(mx<5?1:0)}%</text>`;});
+    series.forEach(s=>{
+      o+=`<polyline points="${s.pts.map(q=>`${X(q.x).toFixed(1)},${Y(q.y).toFixed(1)}`).join(" ")}"
+        fill="none" stroke="${s.col}" stroke-width="2"${s.dash?` stroke-dasharray="${s.dash}"`:""}/>`;
+      s.pts.forEach(q=>{o+=q.open
+        ? `<circle cx="${X(q.x).toFixed(1)}" cy="${Y(q.y).toFixed(1)}" r="4.5" fill="${C.panel}" stroke="${s.col}" stroke-width="2"/>`
+        : `<circle cx="${X(q.x).toFixed(1)}" cy="${Y(q.y).toFixed(1)}" r="4" fill="${s.col}"/>`;});
+      /* label the last point of each season so the two are readable apart */
+      const q=s.pts[s.pts.length-1];
+      o+=`<text class="tick" x="${X(q.x)-5}" y="${Y(q.y)-8}" text-anchor="end"
+        fill="${s.col}">${q.y.toFixed(1)}%</text>`;});
+    years.forEach((y,i)=>{ if(years.length>8 && i%2) return;
+      o+=`<text class="tick" x="${X(y).toFixed(1)}" y="${TH-TM.b+15}" text-anchor="middle">${y}</text>`;});
+    o+=`<line x1="${TM.l}" y1="${TH-TM.b}" x2="${TW-TM.r}" y2="${TH-TM.b}" stroke="${C.axis}"/>`;
+    const tot=flat.reduce((a,q)=>a+q.cases,0), ft=flat.reduce((a,q)=>a+q.fatal,0);
+    const days=flat.map(q=>q.day).filter(v=>v!=null);
+    return `<div class="facet"><h4>${esc(dz)}</h4>
+      <p class="fcap">${tot} cases${ft?", "+ft+" died":""}${days.length?" · typically day "+
+        Math.round(days.reduce((a,b)=>a+b,0)/days.length):""}</p>
+      <svg viewBox="0 0 ${TW} ${TH}" role="img" aria-label="${esc(dz)} trend by season">${o}</svg></div>`;
+  }).filter(Boolean).join("");
+  if(!facets)return"";
+  const sIn={}; all.filter(t=>t.disease==null).forEach(t=>{sIn[t.sort]=t.stillIn;});
+  const ns=cohorts.map(c=>`${esc(lbl[c])} n=${nAn[c]||"?"}${sIn[c]?" ("+sIn[c]+" still in phase)":""}`).join(" · ");
+  const key=`<span class="key"><svg width="26" height="10" aria-hidden="true">
+      <line x1="1" y1="5" x2="25" y2="5" stroke="var(--alert)" stroke-width="2"/>
+      <circle cx="13" cy="5" r="3.5" fill="var(--alert)"/></svg> Spring</span>
+    <span class="key"><svg width="26" height="10" aria-hidden="true">
+      <line x1="1" y1="5" x2="25" y2="5" stroke="var(--ink)" stroke-width="2" stroke-dasharray="5 3"/>
+      <circle cx="13" cy="5" r="3.5" fill="var(--ink)"/></svg> Fall</span>`;
+  return `<div class="card"><h3>${esc(p)}</h3>
+    <p class="cap">% of each entry cohort treated for that disease at least once, by year.
+    <b>Spring and Fall are separate lines</b> &mdash; a season that runs worse every year is a
+    management finding, and averaging the two would hide it.
+    <b>Each panel has its own scale</b> so a small disease is not flattened by a large one.
+    Hollow points are groups with 10% or more still in the phase at the pull date, so those figures can still rise; solid points are settled.</p>
+    <p class="cap">${key}</p>
+    <p class="cap" style="color:var(--ink-3)">cohort sizes &mdash; ${ns}</p>
+    <div class="facets">${facets}</div></div>`;
+}).join("");
+
+/* incidence table, grouped by phase */
+let h="<thead><tr><th>Disease</th><th>Attack rate</th><th>Animals affected</th><th>In phase</th>"+
+  "<th>Cases</th><th>Died</th><th>Case fatality</th><th>Relapsed</th><th>Median day</th>"+
+  "<th>IQR</th><th>Per 100 median stays</th></tr></thead><tbody>";
+PH.forEach(p=>{
+  const rs=D.incidence.filter(r=>r.phase===p).sort((a,b)=>b.attack-a.attack);
+  if(!rs.length)return;
+  const ph=D.phases.find(x=>x.phase===p)||{};
+  h+=`<tr class="phase-head"><td colspan="11">${esc(p)} &mdash; ${(ph.animals||0).toLocaleString()} animals,
+      median ${ph.medianDays} days in phase (${esc(ph.clock||"")}), ${(ph.censored||0).toLocaleString()} still in phase or left early</td></tr>`;
+  const mx=Math.max(...rs.map(r=>r.attack),1);
+  rs.forEach(r=>{
+    h+=`<tr><td>${esc(r.disease)}</td>
+      <td class="bar-cell"><span class="b" style="width:${(r.attack/mx*100).toFixed(1)}px"></span>
+      <span class="${r.attack>=10?"hi":""}">${r.attack.toFixed(1)}%</span></td>
+      <td>${r.affected}</td><td>${r.inPhase.toLocaleString()}</td><td>${r.cases}</td>
+      <td>${r.fatal}</td><td class="${r.cfr>=10?"hi":""}">${r.cfr.toFixed(1)}%</td>
+      <td>${r.relapsed}</td><td>${r.medDay}</td><td>${r.q1Day}–${r.q3Day}</td>
+      <td>${r.per100.toFixed(2)}</td></tr>`;});
+});
+document.getElementById("tbl-inc").innerHTML=h+"</tbody>";
+document.getElementById("note-inc").textContent=
+  "Attack rate counts every animal that entered the phase, including those still in it or that left "+
+  "part way through, so it is a floor. Per 100 median stays is the time-normalised cross-check: "+
+  "cases divided by total animal-days, scaled by the median length of the phase. Median day and IQR "+
+  "cover only cases on a true clock — see the timing section — while the attack rate covers all animals.";
+
+/* which animals can carry a day-of-phase clock */
+(function(){
+  const ex=D.watchExcluded||[]; if(!ex.length){document.getElementById("tbl-clock").closest(".card").style.display="none";return;}
+  let t="<thead><tr><th>Phase</th><th>Clock starts on</th><th>Animals in phase</th>"+
+    "<th>On a true clock</th><th>Clock starts at purchase</th><th>Born before records</th>"+
+    "<th>Timed cases</th><th>All cases</th></tr></thead><tbody>";
+  ex.forEach(r=>{
+    const ph=D.phases.find(x=>x.phase===r.phase)||{};
+    const kept=r.of-r.dropped;
+    t+=`<tr><td>${esc(r.phase)}</td><td>${esc(ph.clock||"")}</td><td>${r.of.toLocaleString()}</td>
+      <td>${kept.toLocaleString()} <span class="cap">(${(100*kept/r.of).toFixed(0)}%)</span></td>
+      <td class="${r.onPurchase?"hi":""}">${r.onPurchase.toLocaleString()}</td>
+      <td>${r.preHorizon.toLocaleString()}</td>
+      <td>${(ph.timedCases||0).toLocaleString()}</td><td>${(ph.cases||0).toLocaleString()}</td></tr>`;});
+  document.getElementById("tbl-clock").innerHTML=t+"</tbody>";
+})();
+
+/* onset charts */
+const W=1100,H=190,M={t:16,r:16,b:34,l:46};
+document.getElementById("charts").innerHTML=PH.map(p=>{
+  const series=D.hist.filter(s=>s.phase===p);
+  if(!series.length)return"";
+  const ph=D.phases.find(x=>x.phase===p)||{};
+  const n=Math.max(...series.map(s=>s.counts.length));
+  const mx=Math.max(...series.flatMap(s=>s.counts),1);
+  const bw=(W-M.l-M.r)/n;
+  const C={bar:cssv("--bar"),grid:cssv("--grid"),axis:cssv("--axis"),alert:cssv("--alert")};
+  const svg=series.map((s,si)=>{
+    const bars=s.counts.map((c,i)=>{
+      const x=M.l+i*bw, y=H-M.b-(c/mx)*(H-M.t-M.b);
+      return c?`<rect x="${(x+0.6).toFixed(1)}" y="${y.toFixed(1)}" width="${(bw-1.2).toFixed(1)}"
+        height="${(H-M.b-y).toFixed(1)}" fill="${si===0?C.alert:C.bar}" fill-opacity="${si===0?.85:.5}"/>`:"";}).join("");
+    return `<div class="card"><h3>${esc(p)} &mdash; ${esc(s.disease)}</h3>
+      <p class="cap">${esc(ph.clock||"")}, in ${s.bin}-day bins &mdash;
+        ${(ph.timedCases||0).toLocaleString()} of ${(ph.cases||0).toLocaleString()} cases on a true clock</p>
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="onset timing">
+      ${[0,mx].map(v=>{const y=H-M.b-(v/mx)*(H-M.t-M.b);
+        return `<line x1="${M.l}" y1="${y}" x2="${W-M.r}" y2="${y}" stroke="${C.grid}"/>
+        <text class="tick" x="${M.l-7}" y="${y+4}" text-anchor="end">${v}</text>`;}).join("")}
+      ${bars}
+      ${[0,Math.round(n/4),Math.round(n/2),Math.round(3*n/4),n].map(i=>
+        `<text class="tick" x="${(M.l+i*bw).toFixed(0)}" y="${H-M.b+16}" text-anchor="middle">${i*s.bin}</text>`).join("")}
+      <text class="tick" x="${M.l}" y="${M.t-3}">cases</text>
+      <text class="tick" x="${W-M.r}" y="${H-M.b+30}" text-anchor="end">day of phase</text>
+      <line x1="${M.l}" y1="${H-M.b}" x2="${W-M.r}" y2="${H-M.b}" stroke="${C.axis}"/></svg></div>`;
+  }).slice(0,3).join("");
+  return `<h3 style="margin:18px 0 6px;font-size:14px">${esc(p)}</h3>`+svg;
+}).join("");
+
+/* outcomes */
+document.getElementById("tbl-out").innerHTML=
+  "<thead><tr><th>Outcome of the case</th><th>Cases</th><th>Share</th></tr></thead><tbody>"+
+  D.outcomes.map(o=>`<tr><td>${esc(o.outcome)}</td><td>${o.n.toLocaleString()}</td>
+    <td class="${o.outcome==="Died"?"hi":""}">${o.pct.toFixed(1)}%</td></tr>`).join("")+"</tbody>";
+document.getElementById("tbl-dis").innerHTML=
+  "<thead><tr><th>Disease, whole herd</th><th>Cases</th><th>Animals</th><th>Died</th>"+
+  "<th>Case fatality</th><th>Relapsed</th><th>Median treatments</th></tr></thead><tbody>"+
+  D.diseases.map(d=>`<tr><td>${esc(d.disease)}</td><td>${d.cases}</td><td>${d.animals}</td>
+    <td>${d.fatal}</td><td class="${d.cfr>=10?"hi":""}">${d.cfr.toFixed(1)}%</td>
+    <td>${d.relapsed}</td><td>${d.medianTx}</td></tr>`).join("")+"</tbody>";
+
+/* ---- what each disease group is made of ---- */
+const CY=D.compYears||[];
+const spark=(s,dormant)=>{
+  const mx=Math.max(...s,1), w=9, h=22, gap=2;
+  const bars=s.map((v,i)=>{
+    const bh=v?Math.max(2,(v/mx)*h):0;
+    return v?`<rect x="${i*(w+gap)}" y="${(h-bh).toFixed(1)}" width="${w}" height="${bh.toFixed(1)}"
+      fill="${dormant?"var(--ink-3)":"var(--bar)"}" fill-opacity="${dormant?.45:.85}"/>`
+      :`<rect x="${i*(w+gap)}" y="${h-1}" width="${w}" height="1" fill="var(--rule)"/>`;}).join("");
+  return `<svg class="spark" viewBox="0 0 ${s.length*(w+gap)} ${h}" role="img"
+    aria-label="use over time">${bars}</svg>`;
+};
+document.getElementById("composition").innerHTML = D.composition.map(c=>{
+  const mx = Math.max(...c.parts.map(p=>p.events), 1);
+  const rows = c.parts.map(p=>`<tr class="${p.dormant?"dormant":""}">
+      <td class="rawdx">${esc(p.raw)}${p.dormant?' <span class="tag-old">not used since '+p.lastYear+'</span>':""}</td>
+      <td class="bar-cell"><span class="b" style="width:${(p.events/mx*90).toFixed(1)}px"></span>
+        <span>${p.events}</span></td>
+      <td>${p.animals}</td>
+      <td class="sparkcell">${spark(p.series,p.dormant)}</td>
+      <td class="yr">${esc(String(p.first).slice(0,7))}</td>
+      <td class="yr">${esc(String(p.last).slice(0,7))}</td></tr>`).join("");
+  return `<details class="comp">
+    <summary><span class="cname">${esc(c.disease)}</span>
+      <span class="cmeta">${c.events.toLocaleString()} treatments from
+      ${c.nRaw} raw diagnos${c.nRaw===1?"is":"es"}${c.dormantRaw?
+        ` &middot; <b style="color:var(--alert)">${c.dormantRaw} no longer in use</b>`:""}</span></summary>
+    <table class="comptbl"><thead><tr><th>Raw diagnosis as recorded</th>
+      <th>Treatments</th><th>Animals</th>
+      <th class="sparkhead">Use by year &mdash; ${CY[0]} to ${CY[CY.length-1]}</th>
+      <th>First</th><th>Last</th></tr></thead><tbody>${rows}</tbody></table>
+  </details>`;
+}).join("");
+
+document.getElementById("caveats").innerHTML=
+  `<b>${D.unknownCases} cases (${(100*D.unknownCases/D.totalCases).toFixed(1)}%) have no diagnosis recorded</b>
+   and appear as Unknown disease, with a case fatality of ${D.unknownCfr.toFixed(1)}%. They are counted in
+   every rate but cannot be attributed to a specific condition &mdash; recording a diagnosis at treatment
+   is the single change that would most improve this report.
+   ${D.noLocation} cases could not be placed in a pasture.
+   Case boundaries depend on the ${D.caseGap}-day episode gap, and deaths are attributed to a case only
+   within ${D.deathWindow} days of it ending; both settings are stamped on the data.`;
+</script>
+</body>
+</html>

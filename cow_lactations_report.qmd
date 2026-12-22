@@ -1,0 +1,121 @@
+---
+title: "Cow Lactations — herd calving report"
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    embed-resources: true
+    df-print: paged
+    code-fold: true
+execute:
+  warning: false
+  message: false
+---
+
+```{r setup}
+library(tidyverse); library(arrow); library(lubridate)
+lact <- as_tibble(read_parquet("data/silver-data/cow_lactations.parquet")) %>%
+  mutate(calving_date = as.Date(calving_date))
+PULL_YEAR <- 2026   # pull was 2026-07; 2026 seasons are partial
+```
+
+One row per **lactation** (calving), keyed to the cow. A calf need not exist for the
+lactation to count; every questionable case is flagged, never dropped.
+
+# At a glance
+
+```{r glance}
+tibble(
+  metric = c("lactations", "distinct cows", "seasons covered",
+             "recipient lactations", "twin+ lactations"),
+  value  = c(nrow(lact), n_distinct(lact$cow_id),
+             paste(min(lact$season_year), "-", max(lact$season_year)),
+             sum(lact$dam_role == "recipient"), sum(lact$n_calves > 1)))
+```
+
+# Calvings by season
+
+Fall and Spring per season-year. **2026 is partial** (pull taken mid-2026), and its
+Spring already includes the late-December leading edge — that's the calendar-crossing
+handled by the derived cut, not a jump.
+
+```{r season-table}
+lact %>% filter(season_year >= 2019, season_year <= PULL_YEAR) %>%
+  count(season_year, season) %>%
+  pivot_wider(names_from = season, values_from = n, values_fill = 0) %>%
+  mutate(total = Fall + Spring) %>% arrange(season_year)
+```
+
+```{r season-plot}
+#| fig-width: 8
+#| fig-height: 4
+lact %>% filter(season_year >= 2019, season_year < PULL_YEAR) %>%
+  count(season_year, season) %>%
+  ggplot(aes(season_year, n, fill = season)) +
+  geom_col(position = "dodge", width = .7) +
+  scale_fill_manual(values = c(Fall = "#8a6d3b", Spring = "#9aa0a6")) +
+  labs(x = NULL, y = "calvings", fill = NULL,
+       title = "Calvings per season-year (complete years only)") +
+  theme_minimal(base_size = 12) + theme(panel.grid.minor = element_blank())
+```
+
+# Calving interval & parity
+
+Interval to the next calving, cows with ≥2 lactations. A tight cluster near ~365 days
+is the annual target; the long tail is cows that skipped or slipped a season.
+
+```{r interval}
+#| fig-width: 8
+#| fig-height: 3.5
+lact %>% filter(!is.na(calving_interval_days),
+                calving_interval_days > 250, calving_interval_days < 900) %>%
+  ggplot(aes(calving_interval_days)) +
+  geom_histogram(binwidth = 15, fill = "#9aa0a6", colour = "white") +
+  geom_vline(xintercept = 365, colour = "#8a6d3b", linewidth = .8) +
+  labs(x = "days to next calving", y = NULL,
+       title = "Calving interval (250–900 days)") +
+  theme_minimal(base_size = 12)
+
+lact %>% count(parity) %>% mutate(pct = round(100 * n / sum(n), 1))
+```
+
+# Data-quality flags
+
+Nothing here is dropped — these are surfaced for review. `flag_short_interval` marks
+two calvings closer than a gestation (impossible as separate calvings — batch/cluster
+data issues). `flag_dam_reference` is a calving credited to a Reference-status cow
+(attributed, but she is not in the active herd). `flag_bad_date` is the 80 calvings
+sharing the placeholder date **2024‑12‑01**.
+
+```{r flags}
+lact %>% summarise(
+  short_interval      = sum(flag_short_interval),
+  calf_reference_only = sum(flag_calf_reference_only),
+  dam_reference       = sum(flag_dam_reference),
+  season_shift        = sum(flag_season_shift),
+  bad_date            = sum(flag_bad_date)) %>%
+  pivot_longer(everything(), names_to = "flag", values_to = "lactations")
+```
+
+## Season-shift cows (slipped seasons → long interval)
+
+A cow whose calving moved from one season to the other — usually a season open, then
+re-bred into the opposite herd.
+
+```{r shift-ex}
+lact %>% filter(flag_season_shift) %>%
+  transmute(cow_id, cow_name, cow_ear_tag, calving_date, prev_season, season,
+            season_year, calving_interval_prev = NA) %>%
+  arrange(desc(calving_date)) %>% head(15)
+```
+
+## Browse every lactation
+
+```{r table}
+show <- lact %>% arrange(cow_id, calving_date)
+if (requireNamespace("DT", quietly = TRUE)) {
+  DT::datatable(show, filter = "top", options = list(pageLength = 25, scrollX = TRUE))
+} else {
+  head(show, 200)
+}
+```

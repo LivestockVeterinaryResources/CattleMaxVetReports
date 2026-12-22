@@ -1,0 +1,2 @@
+account_id,display_name,brand_hex,brand_deep_hex,notes
+12345,Example Farm,#3a3634,#1d1d1d,placeholder - one row per herd: account id, name shown on reports, two brand colours

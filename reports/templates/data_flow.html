@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Herd Data Lineage</title>
+<style>
+:root{
+  --alert:#944947; --alert-soft:#f4eae9; --ui:#3a3634; --ui-2:#6b6663;
+  --paper:#f6f3f1; --panel:#fffdfc; --ink:#1d1d1d; --ink-2:#5a5350; --ink-3:#8b8280;
+  --rule:#e2dad7; --rule-2:#efe9e7; --ok:#4a6b45; --raw:#cfc9c6; --silver:#8f8885;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --alert:#c98a87; --alert-soft:#33211f; --ui:#d8d2d0; --ui-2:#9a9491;
+  --paper:#171414; --panel:#201c1c; --ink:#f1ecea; --ink-2:#b5aca9; --ink-3:#867d7a;
+  --rule:#332c2c; --rule-2:#282222; --ok:#8fb387; --raw:#3d3634; --silver:#6b6360;}}
+:root[data-theme="dark"]{
+  --alert:#c98a87; --alert-soft:#33211f; --ui:#d8d2d0; --ui-2:#9a9491;
+  --paper:#171414; --panel:#201c1c; --ink:#f1ecea; --ink-2:#b5aca9; --ink-3:#867d7a;
+  --rule:#332c2c; --rule-2:#282222; --ok:#8fb387; --raw:#3d3634; --silver:#6b6360;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);
+  font-family:ui-sans-serif,system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.55}
+.wrap{max-width:1180px;margin:0 auto;padding:0 26px 70px}
+.cond{font-family:"Arial Narrow","Roboto Condensed",sans-serif;font-stretch:condensed}
+header{border-bottom:2px solid var(--alert);padding:26px 0 16px}
+h1{margin:0 0 7px;font-size:clamp(23px,3vw,33px);font-weight:640;letter-spacing:-.02em}
+.sub{margin:0;color:var(--ink-2);font-size:15px;max-width:74ch}
+.stamp{margin-top:12px;display:flex;flex-wrap:wrap;gap:6px 18px;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;color:var(--ink-3)}
+.stamp b{color:var(--ink-2)}
+h2{font-family:"Arial Narrow","Roboto Condensed",sans-serif;font-stretch:condensed;text-transform:uppercase;
+  letter-spacing:.1em;font-size:15px;font-weight:700;margin:38px 0 4px;padding-bottom:6px;
+  border-bottom:1px solid var(--rule)}
+.lede{color:var(--ink-2);font-size:14px;margin:8px 0 18px;max-width:78ch}
+figure{margin:0 0 10px}
+svg.flow{display:block;width:100%;height:auto;background:var(--panel);border:1px solid var(--rule)}
+.dec{border:1px solid var(--rule);background:var(--panel);margin-bottom:14px}
+.dec>summary{cursor:pointer;padding:12px 15px;display:grid;
+  grid-template-columns:34px 1fr auto;gap:12px;align-items:start;list-style:none}
+.dec>summary::-webkit-details-marker{display:none}
+.dec[open]>summary{border-bottom:1px solid var(--rule-2)}
+.num{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;font-weight:700;
+  color:var(--panel);background:var(--ui);width:26px;height:26px;display:grid;place-items:center;border-radius:2px}
+.rule{font-weight:620;font-size:14.5px}
+.where{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;color:var(--ink-3);
+  display:block;margin-top:2px;letter-spacing:.02em}
+.tag{font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;padding:2px 8px;
+  border:1px solid currentColor;white-space:nowrap;align-self:center}
+.tag.yes{color:var(--ok)} .tag.no{color:var(--alert)} .tag.partly{color:var(--ink-3)}
+.body{padding:2px 15px 15px 60px}
+.body p{margin:8px 0 12px;color:var(--ink-2);font-size:14px;max-width:76ch}
+.counts{display:flex;flex-wrap:wrap;gap:1px;background:var(--rule)}
+.cnt{background:var(--panel);padding:8px 12px;min-width:132px;flex:1}
+.cnt .k{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);font-weight:700}
+.cnt .v{font-size:19px;font-weight:640;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+table{border-collapse:collapse;width:100%;font-size:13.5px;margin-top:6px}
+th{font-family:"Arial Narrow","Roboto Condensed",sans-serif;font-stretch:condensed;text-transform:uppercase;
+  letter-spacing:.08em;font-size:11px;color:var(--ink-3);text-align:left;padding:7px 9px;
+  border-bottom:1.5px solid var(--rule)}
+td{padding:5px 9px;border-bottom:1px solid var(--rule-2)}
+td.n{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+td.f{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+.warn{border-left:3px solid var(--alert);background:var(--alert-soft);padding:11px 14px;font-size:13.5px;
+  color:var(--ink-2);margin:16px 0}
+.note{font-size:12.5px;color:var(--ink-3);max-width:80ch}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>How a CattleMax export becomes the silver tables</h1>
+  <p class="sub">Every transformation between the raw export and the silver tables all reporting reads from,
+  with the rule applied, why it exists, and how many records it touched on this pull. Counts and the
+  diagram are both generated from the pipeline itself, so this page cannot drift from what the code
+  did &mdash; adding a table to the pipeline makes it appear here.</p>
+  <div class="stamp">
+    <span>herd <b id="s-herd"></b></span><span>pull <b id="s-pull"></b></span>
+    <span>pulled <b id="s-date"></b></span><span>record horizon <b id="s-hz"></b></span>
+    <span>page generated <b id="s-gen"></b></span>
+  </div>
+</header>
+
+<h2>The flow</h2>
+<p class="lede">Grey is what CattleMax gave us. Dark is what we build. Columns are build order:
+nothing in a column can be produced without the column to its left.</p>
+<figure><svg class="flow" id="flow" viewBox="0 0 1140 560" role="img"
+  aria-label="Data flow from the CattleMax export to the silver tables"></svg></figure>
+
+<h2>Decisions, in the order they are applied</h2>
+<p class="lede">Every rule below changes what the numbers mean. Those marked
+<span class="tag no" style="border:none;padding:0">not validated</span> are still my judgement, not yours.</p>
+<div id="decisions"></div>
+
+<h2>What gets flagged rather than fixed</h2>
+<p class="lede">The pipeline never silently drops a questionable record. It marks it, counts it, and
+leaves the decision visible. These are the flags carried on this pull.</p>
+<table id="flags"></table>
+
+<div class="warn" id="openq"></div>
+</div>
+
+<script>
+const L = /*__DATA__*/;
+const esc=s=>String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const cssv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+document.getElementById("s-herd").textContent=L.herd;
+document.getElementById("s-pull").textContent=L.pull;
+document.getElementById("s-date").textContent=L.pulled;
+document.getElementById("s-hz").textContent=L.horizon;
+document.getElementById("s-gen").textContent=L.generated;
+
+/* ---------- flow diagram, LAID OUT FROM THE DATA ----------
+   Boxes and arrows are generated from stages[].tier and stages[].reads, so a
+   table added to the pipeline appears here automatically. The previous version
+   hand-positioned three boxes and went silently blind to the five that came
+   after it. Nothing in this function names a table. */
+function flow(){
+  const C={raw:cssv("--raw"),silver:cssv("--ui"),ink:cssv("--ink"),panel:cssv("--panel"),
+           line:cssv("--ui-2"),lab:cssv("--ink-3"),alert:cssv("--alert")};
+  const BW=250, BH=62, GAPY=20, COLGAP=110, PADT=64, PADL=30;
+  const tiers=[...new Set(L.stages.map(s=>s.tier))].sort((a,b)=>a-b);
+  /* tier 0 is the raw export; every later tier is something we build */
+  const byTier={}; tiers.forEach(t=>byTier[t]=L.stages.filter(s=>s.tier===t));
+  const rows=Math.max(...tiers.map(t=>byTier[t].length));
+  const W=PADL*2+tiers.length*BW+(tiers.length-1)*COLGAP;
+  const H=PADT+rows*(BH+GAPY)+70;
+  const pos={};
+  tiers.forEach((t,ti)=>{
+    const col=byTier[t];
+    /* centre each column vertically so the diagram reads as a fan, not a grid */
+    const top=PADT+((rows-col.length)*(BH+GAPY))/2;
+    col.forEach((s,si)=>{pos[s.id]={x:PADL+ti*(BW+COLGAP), y:top+si*(BH+GAPY), s};});
+  });
+  const TIERLAB=["Raw export","Built from raw","Built from silver","Scorecards and the ledger"];
+  /* arrows must NOT share the box palette: drawn in the accent, they stay
+     readable where they pass over or land on a dark box */
+  const ARR=C.alert;
+  let o=`<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8"
+    orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="${ARR}"/></marker></defs>`;
+  tiers.forEach((t,ti)=>{
+    o+=`<text x="${PADL+ti*(BW+COLGAP)}" y="34" font-size="11" font-weight="700"
+       letter-spacing="1.4" fill="${C.lab}">${esc((TIERLAB[ti]||"Derived").toUpperCase())}</text>`;});
+
+  /* arrows first, so boxes sit on top of them */
+  L.stages.forEach(s=>{(s.reads||[]).forEach(src=>{
+    const a=pos[src], b=pos[s.id]; if(!a||!b) return;
+    const x1=a.x+BW, y1=a.y+BH/2, x2=b.x, y2=b.y+BH/2, mx=(x1+x2)/2;
+    o+=`<path d="M${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2-9} ${y2}" fill="none"
+      stroke="${ARR}" stroke-width="2.4" stroke-opacity=".9" marker-end="url(#a)"/>`;});});
+
+  L.stages.forEach(s=>{
+    const {x,y}=pos[s.id], dark=s.tier>0, fill=dark?C.silver:C.raw;
+    o+=`<rect x="${x}" y="${y}" width="${BW}" height="${BH}" rx="2" fill="${fill}" stroke="${C.line}"/>
+      <text x="${x+12}" y="${y+24}" font-size="13.5" font-weight="700"
+        fill="${dark?C.panel:C.ink}"
+        font-family="ui-monospace,Menlo,Consolas,monospace">${esc(s.label)}</text>
+      <text x="${x+12}" y="${y+41}" font-size="11.5" fill="${dark?C.panel:C.ink}"
+        opacity=".85">${s.n.toLocaleString()} rows</text>
+      <text x="${x+12}" y="${y+55}" font-size="10.5" fill="${dark?C.panel:C.ink}"
+        opacity=".65">${esc(s.note).slice(0,44)}</text>`;});
+
+  o+=`<text x="${PADL}" y="${H-34}" font-size="12" fill="${C.lab}">Every arrow is a build step. Grey is what CattleMax gave us; dark is what we build.</text>`;
+  o+=`<text x="${PADL}" y="${H-16}" font-size="12" fill="${C.alert}">Nothing downstream may re-derive a value these tables already store.</text>`;
+  const svg=document.getElementById("flow");
+  svg.setAttribute("viewBox",`0 0 ${W} ${H}`);
+  svg.innerHTML=o;
+}
+
+
+/* ---------- decisions ---------- */
+const TAGTXT={yes:"validated",no:"not validated",partly:"partly validated"};
+document.getElementById("decisions").innerHTML = L.decisions.map((d,i)=>`
+  <details class="dec"${d.validated!=="yes"?" open":""}>
+    <summary>
+      <span class="num">${i+1}</span>
+      <span><span class="rule">${esc(d.rule)}</span>
+        <span class="where">${esc(d.stage)}</span></span>
+      <span class="tag ${esc(d.validated)}">${TAGTXT[d.validated]||""}</span>
+    </summary>
+    <div class="body">
+      <p>${esc(d.detail)}</p>
+      <div class="counts">${d.counts.map(c=>
+        `<div class="cnt"><div class="k">${esc(c.k)}</div><div class="v">${esc(c.v)}</div></div>`).join("")}</div>
+    </div>
+  </details>`).join("");
+
+/* ---------- flags ---------- */
+const fl=L.flags.slice().sort((a,b)=>b.n-a.n);
+document.getElementById("flags").innerHTML=
+  "<thead><tr><th>Flag</th><th>Table</th><th style='text-align:right'>Records</th></tr></thead><tbody>"+
+  fl.map(f=>`<tr><td class="f">${esc(f.flag)}</td><td>${esc(f.table)}</td>
+    <td class="n">${f.n.toLocaleString()}</td></tr>`).join("")+"</tbody>";
+
+const notval=L.decisions.filter(d=>d.validated!=="yes");
+document.getElementById("openq").innerHTML=
+  `<b>${notval.length} decision${notval.length===1?"":"s"} still need your sign-off.</b> `+
+  notval.map(d=>esc(d.rule.split(":")[0])).join("; ")+
+  ". Until they are settled these are my judgement, and every number derived through them inherits it.";
+flow();
+matchMedia("(prefers-color-scheme:dark)").addEventListener("change",flow);
+</script>
+</body>
+</html>

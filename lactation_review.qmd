@@ -1,0 +1,276 @@
+---
+title: "Lactation review — reconstructing calvings from CattleMax"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    embed-resources: true
+    df-print: paged
+    code-fold: true
+execute:
+  warning: false
+  message: false
+---
+
+```{r setup}
+library(tidyverse)
+library(lubridate)
+
+## --- locate the newest pull in data/ (herd-agnostic) ------------------
+PULL <- tibble(dir = list.dirs("data", recursive = FALSE)) %>%
+  filter(str_detect(basename(dir), "\\d{12}$")) %>%   # ..._YYYYMMDDHHMM
+  arrange(basename(dir)) %>%
+  slice_tail(n = 1) %>%
+  pull(dir)
+cat(str_glue("using pull: {PULL}\n\n"))
+
+## read a CattleMax CSV the safe way: every column character, only "" is NA
+rd <- function(f) read_csv(file.path(PULL, f),
+        col_types = cols(.default = col_character()), na = c(""), progress = FALSE)
+
+## --- the three tables this notebook needs, dates parsed on the way in --
+animals <- rd("animals.csv") %>%
+  mutate(bd = ymd(birth_date))
+
+breedings <- rd("breedings.csv") %>%
+  mutate(breeding_date = ymd(breeding_date),
+         ecd           = ymd(estimated_calving_date))
+
+preg_checks <- rd("pregnancy_checks.csv")
+
+## dam attributes, looked up by join (never match()) ------------------
+dam_lookup <- animals %>%
+  select(dam_animal_id = id, dam_status = status, cow_name = name)
+```
+
+# The question
+
+We want **one row per lactation (calving)** per cow. This notebook shows what the
+source actually gives us for that, and flags every same-dam calving cluster that is
+tighter than a gestation so the patterns can be reviewed by eye.
+
+# 1. What the source gives us for exposure & calving
+
+There is **no calving table** in a CattleMax export. Exposure, however, is recorded.
+
+```{r inventory}
+tribble(
+  ~signal,                       ~source,                              ~kind,
+  "Exposure / breeding",         "breedings.csv (breeding_date)",      "OBSERVED",
+  "Exposure window",             "breedings.csv (end_date, days)",     "OBSERVED (~60%)",
+  "Pregnancy confirmed",         "pregnancy_checks.csv (result)",      "OBSERVED",
+  "Calving (full history)",      "animals.csv calf rows (dam+birth)",  "OBSERVED (indirect)",
+  "Calving (latest only)",       "animals.csv last_calving_date",      "ROLLUP",
+  "Expected calving",            "breedings.estimated_calving_date",   "PROJECTION",
+  "Expected due",                "pregnancy_checks.expected_due_date", "PROJECTION",
+  "Next calving",                "animals.next_calving_date",          "PROJECTION"
+)
+```
+
+```{r exposure-facts}
+breedings %>%
+  summarise(records = n(),
+            females = n_distinct(animal_id),
+            bulls   = n_distinct(bull_animal_id[!is.na(bull_animal_id)]),
+            first_breeding = min(breeding_date, na.rm = TRUE),
+            last_breeding  = max(breeding_date, na.rm = TRUE))
+
+breedings %>% count(breeding_method, sort = TRUE)   # NS / AI / ET
+```
+
+# 2. Calvings reconstructed from calf birth records
+
+A calving = a calf that links to a dam via `dam_animal_id`. We keep **only real-herd
+dams** (status Active / Dead / Sold); Reference dams are pedigree ancestors, not cows
+on this operation. The calf itself may be any status — a missing/Reference calf never
+removes the cow's lactation.
+
+```{r calvings}
+calvings <- animals %>%
+  filter(!is.na(dam_animal_id), !is.na(bd)) %>%
+  left_join(dam_lookup, by = "dam_animal_id") %>%
+  filter(dam_status %in% c("Active", "Dead", "Sold")) %>%
+  arrange(dam_animal_id, bd)
+
+calvings %>%
+  summarise(real_herd_dams = n_distinct(dam_animal_id),
+            calving_events  = n())
+```
+
+# 3. Flagging clusters tighter than a gestation
+
+Within each dam, a new calving cluster starts when the gap from the previous calf is
+**> 300 days** (just over a gestation). Any cluster holding more than one calf is a cow
+credited with two calvings less than a gestation apart — flagged for review.
+
+```{r cluster}
+GESTATION_GUARD <- 300   # days; NOT a validated twin window — just the review threshold
+
+calvings <- calvings %>%
+  group_by(dam_animal_id) %>%
+  mutate(gap_prev    = as.numeric(bd - lag(bd)),
+         new_cluster = is.na(gap_prev) | gap_prev > GESTATION_GUARD,
+         cluster_id  = str_c(dam_animal_id, "_", cumsum(new_cluster))) %>%
+  ungroup() %>%
+  add_count(cluster_id, name = "n_in_cluster")
+
+flagged <- calvings %>% filter(n_in_cluster > 1)
+
+flagged2<-flagged %>%
+  select(dam_animal_id, cluster_id, birth_date, id, sire_animal_id, birth_date)%>%
+  arrange(dam_animal_id, birth_date)%>%
+  group_by(dam_animal_id)%>%
+  mutate(lag_date = lag(birth_date), 
+         lead_date = lead(birth_date))%>%
+  mutate(lag_gap = difftime(birth_date, lag_date, units = 'days'),
+         lead_gap = difftime(lead_date, birth_date, units = 'days'))%>%
+  ungroup()
+
+  
+```
+
+## Cluster spans & discriminators
+
+```{r discriminators}
+disc <- flagged %>%
+  group_by(cluster_id) %>%
+  summarise(cow        = first(dam_animal_id),
+            n          = n(),
+            span_days  = as.numeric(max(bd) - min(bd)),
+            n_tagged   = sum(!is.na(ear_tag)),
+            n_untagged = sum(is.na(ear_tag)),
+            n_sire     = n_distinct(sire_animal_id[!is.na(sire_animal_id)]),
+            any_ET     = any(conception_method %in% "ET"),
+            .groups    = "drop") %>%
+  mutate(pattern = case_when(
+    n >= 5                          ~ "C: big untagged block",
+    n_tagged == 1 & n_untagged >= 1 ~ "B: one tagged + phantom",
+    n_untagged == 0                 ~ "A: all tagged (twin-like)",
+    TRUE                            ~ "other"))
+
+disc %>% count(pattern, name = "clusters")
+```
+
+```{r span-table}
+disc %>%
+  mutate(span_bucket = case_when(
+    span_days == 0            ~ "same day",
+    span_days <= 7            ~ "1-7d",
+    span_days <= 300          ~ "8-300d",
+    TRUE                      ~ ">300d")) %>%
+  count(span_bucket, name = "clusters")
+```
+
+# 4. Browse the flagged calves
+
+Full context per calf — sort/filter this table (or `View(review)` in RStudio).
+
+```{r review-table}
+review <- flagged %>%
+  transmute(cluster_id, n_in_cluster,
+            cow_id = dam_animal_id, cow_name, cow_status = dam_status,
+            gap_prev_days = gap_prev,
+            calf_id = id, calf_ear_tag = ear_tag, calf_name = name,
+            calf_birth_date = birth_date, calf_sex = sex, calf_status = status,
+            conception_method, sire_animal_id,
+            genetic_dam_animal_id, real_dam_animal_id)
+
+## also drop a CSV twin for spreadsheet review (gitignored data/derived)
+dir.create("data/derived", showWarnings = FALSE, recursive = TRUE)
+write_csv(review, "data/derived/lactation_clusters_to_review.csv", na = "")
+
+if (requireNamespace("DT", quietly = TRUE)) {
+  DT::datatable(review, filter = "top", options = list(pageLength = 25))
+} else {
+  slice_head(review, n = 200)   # install.packages("DT") for the interactive version
+}
+```
+
+# 5. Does an exposure back each calf?
+
+A real calf should trace to a breeding ~283 days earlier. For every flagged calf we
+look for *any* breeding of that cow whose `estimated_calving_date` is within 20 days of
+the calf's birth. `exposure_backed = FALSE` on a whole block is a strong hint the block
+is not that cow's calvings. Only works inside the breedings horizon (late 2018 on).
+
+```{r exposure-crosscheck}
+EXPOSURE_WINDOW <- 20   # days between a breeding's estimated calving and the actual birth
+
+exposures <- breedings %>%
+  filter(!is.na(animal_id), !is.na(ecd)) %>%
+  select(cow = animal_id, ecd)
+
+backed <- flagged %>%
+  select(cluster_id, cow = dam_animal_id, calf_id = id, bd) %>%
+  left_join(exposures, by = "cow", relationship = "many-to-many") %>%
+  group_by(cluster_id, calf_id, bd) %>%
+  summarise(exposure_backed = any(abs(as.numeric(bd - ecd)) <= EXPOSURE_WINDOW),
+            .groups = "drop") %>%
+  mutate(exposure_backed = replace_na(exposure_backed, FALSE))
+
+backed %>%
+  mutate(after_horizon = bd >= ymd("2019-06-01")) %>%
+  count(after_horizon, exposure_backed, name = "calves")
+```
+
+```{r exposure-by-pattern}
+flagged %>%
+  select(cluster_id, calf_id = id) %>%
+  left_join(select(disc, cluster_id, pattern), by = "cluster_id") %>%
+  left_join(select(backed, calf_id, exposure_backed), by = "calf_id") %>%
+  count(pattern, exposure_backed, name = "calves") %>%
+  pivot_wider(names_from = exposure_backed, values_from = calves, values_fill = 0)
+```
+
+# 6. Reference-dam calvings with an in-herd calf — flagged for review
+
+Section 2 kept only calvings whose **dam** is in-herd (Active/Dead/Sold). That drops
+calvings where the recorded `dam_animal_id` is a **Reference** animal but the **calf**
+was raised here. These are not necessarily pedigree noise: an ET calf can carry the
+donor as its dam while a real recipient did the calving, and some Reference-status
+cows carry herd tags and calve every year. None of these should be silently dropped —
+they are flagged here for a decision on who (if anyone) gets the lactation.
+
+```{r reattrib-set}
+id_status <- animals %>% select(ref_id = id, ref_status = status)
+
+reattrib <- animals %>%
+  filter(!is.na(dam_animal_id), !is.na(bd)) %>%
+  left_join(dam_lookup, by = "dam_animal_id") %>%
+  filter(dam_status == "Reference" | is.na(dam_status),   # dam NOT in-herd
+         status %in% c("Active", "Dead", "Sold")) %>%     # but calf IS
+  left_join(breedings %>% select(breeding_id = id, recipient_id = animal_id),
+            by = "breeding_id") %>%
+  left_join(id_status, by = c("recipient_id" = "ref_id")) %>%
+  rename(recipient_status = ref_status)
+
+reattrib %>%
+  summarise(calvings           = n(),
+            distinct_ref_dams  = n_distinct(dam_animal_id),
+            with_breeding_id   = sum(!is.na(breeding_id)),
+            recipient_in_herd  = sum(recipient_status %in% c("Active","Dead","Sold")))
+```
+
+```{r reattrib-breakdown}
+reattrib %>% count(conception_method, sort = TRUE)
+reattrib %>% count(calf_status = status, name = "calves")
+```
+
+```{r reattrib-table}
+ref_dam_review <- reattrib %>%
+  transmute(calf_id = id, calf_ear_tag = ear_tag, calf_name = name,
+            calf_birth_date = birth_date, calf_sex = sex, calf_status = status,
+            conception_method,
+            dam_id = dam_animal_id, dam_name = cow_name, dam_status,
+            recipient_id, recipient_status,
+            real_dam_animal_id, genetic_dam_animal_id, sire_animal_id) %>%
+  arrange(desc(calf_birth_date))
+
+write_csv(ref_dam_review, "data/derived/reference_dam_calvings_to_review.csv", na = "")
+
+if (requireNamespace("DT", quietly = TRUE)) {
+  DT::datatable(ref_dam_review, filter = "top", options = list(pageLength = 25))
+} else {
+  slice_head(ref_dam_review, n = 200)   # install.packages("DT") for the interactive version
+}
+```

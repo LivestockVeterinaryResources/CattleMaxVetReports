@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 400" width="680" height="400" role="img" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">
+<title>Animal stages - cut points and stages by sex and origin</title>
+<desc>Stages between the cut points birth, weaning, 1 year of age, 1st breeding and 1st calving, for heifers, bulls and steers, born or purchased. Rules: cattlemax/build_animal_phases.py. Approved by LVR 2026-12-22.</desc>
+<style>
+  .t{font-size:12px;fill:#1d1d1d} .h{font-size:14px;font-weight:600;fill:#1d1d1d} .m{font-size:11px;fill:#5a5350}
+  .cut{stroke:#a09795;stroke-width:0.75;stroke-dasharray:3 3}
+  .calf{fill:#efefef;stroke:#878787;stroke-width:0.5} .grow{fill:#e1f5ee;stroke:#0f6e56;stroke-width:0.5}
+  .brd{fill:#eeedfe;stroke:#534ab7;stroke-width:0.5} .buy{fill:none;stroke:#878787;stroke-width:0.75;stroke-dasharray:4 3}
+  .tc{fill:#444444} .tg{fill:#085041} .tb{fill:#3c3489}
+</style>
+<rect width="680" height="400" fill="#fffdfc"/>
+<text class="h" x="20" y="24">Animal stages</text>
+<text class="t" x="110" y="52" text-anchor="middle">Birth</text>
+<text class="t" x="225" y="52" text-anchor="middle">Weaning</text>
+<text class="t" x="340" y="52" text-anchor="middle">1 year</text>
+<text class="t" x="455" y="52" text-anchor="middle">1st breeding</text>
+<text class="t" x="560" y="52" text-anchor="middle">1st calving</text>
+<line class="cut" x1="110" y1="60" x2="110" y2="298"/>
+<line class="cut" x1="225" y1="60" x2="225" y2="298"/>
+<line class="cut" x1="340" y1="60" x2="340" y2="298"/>
+<line class="cut" x1="455" y1="60" x2="455" y2="298"/>
+<line class="cut" x1="560" y1="60" x2="560" y2="112"/>
+<text class="h" x="20" y="97">Heifer</text>
+<rect class="calf" x="112" y="76" width="111" height="32" rx="4"/><text class="t tc" x="167" y="96" text-anchor="middle">Nursing calf</text>
+<rect class="calf" x="227" y="76" width="111" height="32" rx="4"/><text class="t tc" x="282" y="96" text-anchor="middle">Weaned calf</text>
+<rect class="grow" x="342" y="76" width="111" height="32" rx="4"/><text class="t tg" x="397" y="96" text-anchor="middle">Growing</text>
+<rect class="brd" x="457" y="76" width="101" height="32" rx="4"/><text class="t tb" x="507" y="96" text-anchor="middle">Bred heifer</text>
+<rect class="brd" x="562" y="76" width="78" height="32" rx="4"/><text class="t tb" x="601" y="96" text-anchor="middle">Cow</text>
+<text class="h" x="20" y="141">Bull</text>
+<rect class="calf" x="112" y="120" width="111" height="32" rx="4"/><text class="t tc" x="167" y="140" text-anchor="middle">Nursing calf</text>
+<rect class="calf" x="227" y="120" width="111" height="32" rx="4"/><text class="t tc" x="282" y="140" text-anchor="middle">Weaned calf</text>
+<rect class="grow" x="342" y="120" width="111" height="32" rx="4"/><text class="t tg" x="397" y="140" text-anchor="middle">Growing</text>
+<rect class="brd" x="457" y="120" width="183" height="32" rx="4"/><text class="t tb" x="548" y="140" text-anchor="middle">Breeding bull</text>
+<text class="h" x="20" y="185">Steer</text>
+<rect class="calf" x="112" y="164" width="111" height="32" rx="4"/><text class="t tc" x="167" y="184" text-anchor="middle">Nursing calf</text>
+<rect class="calf" x="227" y="164" width="111" height="32" rx="4"/><text class="t tc" x="282" y="184" text-anchor="middle">Weaned calf</text>
+<rect class="grow" x="342" y="164" width="298" height="32" rx="4"/><text class="t tg" x="491" y="184" text-anchor="middle">Growing, until sold or dead</text>
+<text class="t" x="20" y="228">Purchased,</text><text class="t" x="20" y="244">birth known</text>
+<rect class="buy" x="112" y="216" width="528" height="32" rx="4"/>
+<text class="t" x="376" y="236" text-anchor="middle">Joins its sex row on the purchase date, in whichever stage it is in</text>
+<text class="t" x="20" y="272">Purchased,</text><text class="t" x="20" y="288">no birth date</text>
+<rect class="buy" x="112" y="260" width="341" height="32" rx="4"/><text class="t" x="282" y="280" text-anchor="middle">Stage unknown (age unknown)</text>
+<rect class="brd" x="457" y="260" width="183" height="32" rx="4"/><text class="t tb" x="548" y="280" text-anchor="middle">Bred heifer, cow or bull</text>
+<text class="m" x="20" y="326">Sale or death ends the timeline in whatever stage the animal is in.</text>
+<text class="m" x="20" y="344">A breeding, calving or use as a sire before 1 year moves the animal straight to that stage.</text>
+<text class="m" x="20" y="362">No weaning date recorded: nursing calf until 1 year (no weaning date is filled in). A weaning on or after 1 year adds no weaned stage.</text>
+<text class="m" x="20" y="380">Bull "1st breeding" = first use as a sire. Rules: cattlemax/build_animal_phases.py.</text>
+</svg>

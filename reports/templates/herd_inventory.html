@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Herd inventory</title>
+<style>
+:root{
+  --brand:#3a3634; --paper:#f6f3f1; --panel:#fffdfc; --ink:#1d1d1d; --ink-2:#5a5350; --ink-3:#8b8280;
+  --rule:#e2dad7; --grid:#ece7e5; --axis:#a09795; --line:#2b2726; --bar:#6b6461; --bar-hi:#1d1d1d;
+}
+@media (prefers-color-scheme: dark){:root{
+  --paper:#171414; --panel:#201c1c; --ink:#f1ecea; --ink-2:#b5aca9; --ink-3:#867d7a;
+  --rule:#332c2c; --grid:#2a2424; --axis:#6f6664; --line:#e9e3e1; --bar:#a39b98; --bar-hi:#f1ecea;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:28px 24px 60px}
+header{border-bottom:3px solid var(--brand);padding-bottom:14px;margin-bottom:22px}
+h1{font-size:26px;font-weight:600;margin:0 0 4px}
+h2{font-size:19px;font-weight:600;margin:36px 0 4px}
+.sub,.note{color:var(--ink-2);font-size:13px}
+.stamp{color:var(--ink-3);font-size:12px;margin-top:6px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:18px 0 6px}
+.tile{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:12px 14px}
+.tile .v{font-size:28px;font-weight:600;font-variant-numeric:tabular-nums}
+.tile .k{font-size:13px;color:var(--ink-2)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;margin-top:12px}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:12px 14px 6px;position:relative}
+.card h3{font-size:14px;font-weight:600;margin:0}
+.card .def{font-size:12px;color:var(--ink-3);margin:0 0 4px}
+.chart svg{display:block;width:100%;overflow:visible}
+.chart:focus{outline:2px solid var(--brand);outline-offset:3px;border-radius:4px}
+.tblwrap{max-height:340px;overflow:auto;border:1px solid var(--rule);border-radius:8px;margin-top:12px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:5px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--grid)}
+th:first-child,td:first-child{text-align:left}
+thead th{position:sticky;top:0;background:var(--panel);font-weight:600;border-bottom:1px solid var(--rule)}
+details{margin-top:8px} summary{cursor:pointer;color:var(--ink-2);font-size:13px}
+#tip{position:fixed;pointer-events:none;background:var(--panel);color:var(--ink);border:1px solid var(--rule);
+  border-radius:8px;padding:8px 10px;font-size:12px;box-shadow:0 2px 10px rgba(0,0,0,.12);display:none;z-index:9;min-width:150px}
+#tip .when{color:var(--ink-2);margin-bottom:4px}
+#tip .row{display:flex;justify-content:space-between;gap:14px}
+#tip .row b{font-variant-numeric:tabular-nums}
+#tip .row.cur span{color:var(--ink)} #tip .row span{color:var(--ink-2)}
+ul.defs{margin:6px 0 0;padding-left:18px;font-size:13px} ul.defs li{margin:2px 0}
+.tick text{fill:var(--ink-3);font-size:11px}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1 id="title">Herd inventory</h1>
+  <div class="sub" id="subtitle"></div>
+  <div class="stamp" id="stamp"></div>
+</header>
+
+<section>
+  <div class="sub" id="asof"></div>
+  <div class="tiles" id="tiles"></div>
+</section>
+
+<section>
+  <h2>Head count by stage, month by month</h2>
+  <div class="note" id="inv-note"></div>
+  <div class="grid" id="inv-charts"></div>
+  <div class="tblwrap"><table id="inv-table"></table></div>
+</section>
+
+<section>
+  <h2>Animals sold, per month</h2>
+  <div class="note">Counted in the month of the sale date (sale ticket date when the animal has none). Hover a bar for the stages the animals were in when sold.</div>
+  <div class="card"><div class="chart" id="sold-chart" tabindex="0"></div></div>
+  <div class="tblwrap"><table id="sold-table"></table></div>
+</section>
+
+<section>
+  <h2>Animals that died, per month</h2>
+  <div class="note">Counted in the month of the death date. Hover a bar for the stages the animals were in when they died.</div>
+  <div class="card"><div class="chart" id="died-chart" tabindex="0"></div></div>
+  <div class="tblwrap"><table id="died-table"></table></div>
+</section>
+
+<section>
+  <h2>Definitions and what is left out</h2>
+  <ul class="defs" id="defs"></ul>
+  <div class="tblwrap" style="max-height:none"><table id="np-table"></table></div>
+  <div class="note" id="recon" style="margin-top:8px"></div>
+</section>
+</main>
+<div id="tip" role="status" aria-live="polite"></div>
+
+<script>
+const D = /*__DATA__*/null;
+const $ = id => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const pd = s => { const [y,m,d] = s.split("-").map(Number); return new Date(Date.UTC(y,m-1,d)); };
+const fmtDay = s => { const t = pd(s); return t.getUTCDate()+" "+MON[t.getUTCMonth()]+" "+t.getUTCFullYear(); };
+const fmtMon = s => { const t = pd(s); return MON[t.getUTCMonth()]+" "+t.getUTCFullYear(); };
+const num = v => v.toLocaleString("en-US");
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function el(tag, attrs, parent){ const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+function txt(tag, text, cls){ const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; }
+function niceMax(v){ if (v <= 0) return 1; const p = 10 ** Math.floor(Math.log10(v));
+  for (const m of [1,1.5,2,2.5,3,4,5,6,8,10]) if (m*p >= v) return m*p; return 10*p; }
+
+document.documentElement.style.setProperty("--brand", D.brand);
+$("title").textContent = D.herd + " — herd inventory";
+$("subtitle").textContent = "CattleMax pull of " + fmtDay(D.pull_date) + " · counts from " + fmtMon(D.first_date) + " to the pull date";
+$("stamp").textContent = "Pull " + D.pull + " · generated " + D.generated + " · code " + D.code_version;
+
+/* ---------- tooltip ---------- */
+const tip = $("tip");
+function showTip(x, y, when, rows){
+  tip.replaceChildren(txt("div", when, "when"));
+  for (const r of rows){ const d = document.createElement("div"); d.className = "row" + (r.cur ? " cur" : "");
+    d.append(txt("span", r.k), txt("b", r.v)); tip.appendChild(d); }
+  tip.style.display = "block";
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.min(x + 14, innerWidth - w - 8) + "px";
+  tip.style.top = Math.max(8, Math.min(y - h / 2, innerHeight - h - 8)) + "px";
+}
+function hideTip(){ tip.style.display = "none"; }
+
+/* ---------- tiles ---------- */
+const last = D.inventory[D.inventory.length - 1];
+$("asof").textContent = "On the pull date, " + fmtDay(D.pull_date) + ":";
+for (const k of [...D.classes, "Total"]){
+  const t = document.createElement("div"); t.className = "tile";
+  t.append(txt("div", num(last[k]), "v"), txt("div", k === "Total" ? "Total counted" : k, "k"));
+  $("tiles").appendChild(t);
+}
+
+/* ---------- small-multiple line charts, one shared crosshair per set ---------- */
+function panelSet(hostId, rows, keys, label, defs){
+  const X = rows.map(r => pd(r.date).getTime()), panels = []; let hoverIdx = null;
+  const tipRows = (i, cur) => keys.map(k => ({k: label(k), v: num(rows[i][k]), cur: k === cur}));
+  for (const k of keys){
+    const card = document.createElement("div"); card.className = "card";
+    card.append(txt("h3", label(k)), txt("p", defs[k] || "", "def"));
+    const ch = document.createElement("div"); ch.className = "chart"; ch.tabIndex = 0;
+    ch.setAttribute("role", "img"); ch.setAttribute("aria-label", label(k) + " head count by month; values in the table below");
+    card.appendChild(ch); $(hostId).appendChild(card); panels.push({k, ch});
+  }
+  function setHover(i){ hoverIdx = i;
+    for (const p of panels){ const vis = i === null ? "hidden" : "visible";
+      p.cross.setAttribute("visibility", vis); p.dot.setAttribute("visibility", vis);
+      if (i !== null){ const x = p.sx(X[i]); p.cross.setAttribute("x1", x); p.cross.setAttribute("x2", x);
+        p.dot.setAttribute("cx", x); p.dot.setAttribute("cy", p.sy(p.vals[i])); } } }
+  function draw(){
+    for (const p of panels){
+      const W = p.ch.clientWidth || 340, H = 170, m = {l: 44, r: 62, t: 10, b: 24};
+      const iw = W - m.l - m.r, ih = H - m.t - m.b;
+      const vals = rows.map(r => r[p.k]), ymax = niceMax(Math.max(...vals));
+      const x0 = X[0], x1 = X[X.length - 1];
+      const sx = t => m.l + (x1 === x0 ? 0 : (t - x0) / (x1 - x0) * iw), sy = v => m.t + ih - v / ymax * ih;
+      p.ch.replaceChildren(); const svg = el("svg", {viewBox: `0 0 ${W} ${H}`, height: H}, p.ch);
+      for (let i = 0; i <= 4; i++){ const v = ymax * i / 4, y = sy(v);
+        el("line", {x1: m.l, x2: m.l + iw, y1: y, y2: y, stroke: css(i ? "--grid" : "--axis"), "stroke-width": 1}, svg);
+        const t = el("text", {x: m.l - 6, y: y + 4, "text-anchor": "end", fill: css("--ink-3"), "font-size": 11}, svg); t.textContent = num(Math.round(v)); }
+      const y0 = pd(rows[0].date).getUTCFullYear(), y1 = pd(rows[rows.length - 1].date).getUTCFullYear();
+      const step = (y1 - y0) > 8 ? 2 : 1;
+      for (let y = y0 + 1; y <= y1; y += step){ const xx = sx(Date.UTC(y, 0, 1));
+        el("line", {x1: xx, x2: xx, y1: m.t + ih, y2: m.t + ih + 4, stroke: css("--axis")}, svg);
+        const t = el("text", {x: xx, y: H - 6, "text-anchor": "middle", fill: css("--ink-3"), "font-size": 11}, svg); t.textContent = y; }
+      el("path", {d: vals.map((v, i) => (i ? "L" : "M") + sx(X[i]).toFixed(1) + " " + sy(v).toFixed(1)).join(""),
+        fill: "none", stroke: css("--line"), "stroke-width": 2, "stroke-linejoin": "round"}, svg);
+      const li = vals.length - 1;
+      el("circle", {cx: sx(X[li]), cy: sy(vals[li]), r: 4, fill: D.brand, stroke: css("--panel"), "stroke-width": 2}, svg);
+      const lt = el("text", {x: sx(X[li]) + 8, y: sy(vals[li]) + 4, fill: css("--ink"), "font-size": 12, "font-weight": 600}, svg);
+      lt.textContent = num(vals[li]);
+      p.cross = el("line", {y1: m.t, y2: m.t + ih, stroke: css("--ink-3"), "stroke-width": 1, visibility: "hidden"}, svg);
+      p.dot = el("circle", {r: 4, fill: css("--line"), stroke: css("--panel"), "stroke-width": 2, visibility: "hidden"}, svg);
+      p.sx = sx; p.sy = sy; p.vals = vals;
+      const hit = el("rect", {x: m.l, y: 0, width: iw, height: H, fill: "transparent"}, svg);
+      const idxAt = ev => { const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * W / r.width;
+        let best = 0, bd = Infinity; X.forEach((t, i) => { const d = Math.abs(sx(t) - px); if (d < bd){ bd = d; best = i; } }); return best; };
+      hit.addEventListener("pointermove", ev => { setHover(idxAt(ev)); showTip(ev.clientX, ev.clientY, fmtDay(rows[hoverIdx].date), tipRows(hoverIdx, p.k)); });
+      hit.addEventListener("pointerleave", () => { setHover(null); hideTip(); });
+      p.ch.onkeydown = ev => { if (!["ArrowLeft","ArrowRight"].includes(ev.key)) return; ev.preventDefault();
+        setHover(Math.max(0, Math.min(X.length - 1, (hoverIdx ?? X.length - 1) + (ev.key === "ArrowLeft" ? -1 : 1))));
+        const b = p.ch.getBoundingClientRect(); showTip(b.left + p.sx(X[hoverIdx]) * b.width / W, b.top + 60, fmtDay(rows[hoverIdx].date), tipRows(hoverIdx, p.k)); };
+      p.ch.onblur = () => { setHover(null); hideTip(); };
+    }
+  }
+  return {draw, clear: () => setHover(null)};
+}
+const inv = D.inventory;
+$("inv-note").textContent = "One panel per stage, each on its own scale starting at zero. Every animal present is in exactly one stage. Counted on the last day of each month (the final point is the pull date). Hover any panel to read every stage on that date.";
+const invSet = panelSet("inv-charts", inv, [...D.classes, "Total"], k => k, {...D.definitions, Total: "all stages"});
+
+/* ---------- bar charts ---------- */
+function barChart(host, key){
+  const rows = D.exits, W = host.clientWidth || 900, H = 220, m = {l: 44, r: 12, t: 12, b: 24};
+  const iw = W - m.l - m.r, ih = H - m.t - m.b, n = rows.length, bw = iw / n;
+  const vals = rows.map(r => r[key]), ymax = niceMax(Math.max(...vals, 1));
+  const sy = v => m.t + ih - v / ymax * ih;
+  host.replaceChildren(); const svg = el("svg", {viewBox: `0 0 ${W} ${H}`, height: H}, host);
+  host.setAttribute("role", "img"); host.setAttribute("aria-label", "animals " + key + " per month; values in the table below");
+  for (let i = 0; i <= 4; i++){ const v = ymax * i / 4, y = sy(v);
+    el("line", {x1: m.l, x2: m.l + iw, y1: y, y2: y, stroke: css(i ? "--grid" : "--axis")}, svg);
+    const t = el("text", {x: m.l - 6, y: y + 4, "text-anchor": "end", fill: css("--ink-3"), "font-size": 11}, svg); t.textContent = num(Math.round(v)); }
+  const bars = [];
+  rows.forEach((r, i) => {
+    const x = m.l + i * bw, g = Math.min(2, bw * 0.25), w = Math.max(1, bw - g), v = vals[i];
+    if (pd(r.month).getUTCMonth() === 0){
+      const t = el("text", {x: x, y: H - 6, "text-anchor": "start", fill: css("--ink-3"), "font-size": 11}, svg); t.textContent = pd(r.month).getUTCFullYear(); }
+    let b = null;
+    if (v > 0){ const y = sy(v), h = m.t + ih - y, rr = Math.min(2, w / 2, h);
+      b = el("path", {d: `M${x} ${m.t + ih}V${y + rr}Q${x} ${y} ${x + rr} ${y}H${x + w - rr}Q${x + w} ${y} ${x + w} ${y + rr}V${m.t + ih}Z`, fill: css("--bar")}, svg); }
+    bars.push(b);
+  });
+  const hit = el("rect", {x: m.l, y: 0, width: iw, height: H, fill: "transparent"}, svg);
+  let cur = null;
+  const tipRows = i => { const r = rows[i], out = [{k: key === "sold" ? "Sold" : "Died", v: num(r[key]), cur: true}];
+    for (const k of D.classes) if (r[key + " " + k]) out.push({k, v: num(r[key + " " + k])}); return out; };
+  const set = i => { if (cur !== null && bars[cur]) bars[cur].setAttribute("fill", css("--bar"));
+    cur = i; if (i !== null && bars[i]) bars[i].setAttribute("fill", D.brand); };
+  hit.addEventListener("pointermove", ev => { const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * W / r.width;
+    const i = Math.max(0, Math.min(n - 1, Math.floor((px - m.l) / bw))); set(i); showTip(ev.clientX, ev.clientY, fmtMon(rows[i].month), tipRows(i)); });
+  hit.addEventListener("pointerleave", () => { set(null); hideTip(); });
+  host.onkeydown = ev => { if (!["ArrowLeft","ArrowRight"].includes(ev.key)) return; ev.preventDefault();
+    const i = Math.max(0, Math.min(n - 1, (cur ?? n - 1) + (ev.key === "ArrowLeft" ? -1 : 1))); set(i);
+    const b = host.getBoundingClientRect(); showTip(b.left + (m.l + (i + .5) * bw) * b.width / W, b.top + 60, fmtMon(rows[i].month), tipRows(i)); };
+  host.onblur = () => { set(null); hideTip(); };
+}
+
+/* ---------- tables (newest first) ---------- */
+function table(id, head, rows){
+  const t = $(id), th = document.createElement("thead"), tr = document.createElement("tr");
+  head.forEach(h => tr.appendChild(txt("th", h))); th.appendChild(tr); t.replaceChildren(th);
+  const tb = document.createElement("tbody");
+  rows.forEach(r => { const tr = document.createElement("tr"); r.forEach(c => tr.appendChild(txt("td", c))); tb.appendChild(tr); });
+  t.appendChild(tb);
+}
+const oth = Object.keys(inv[0]).filter(k => k.includes(": "));
+table("inv-table", ["Date", ...D.classes, "Total", ...oth],
+  [...inv].reverse().map(r => [fmtDay(r.date), ...[...D.classes, "Total", ...oth].map(k => num(r[k]))]));
+for (const key of ["sold", "died"])
+  table(key + "-table", ["Month", key === "sold" ? "Sold" : "Died", ...D.classes],
+    [...D.exits].reverse().map(r => [fmtMon(r.month), num(r[key]), ...D.classes.map(k => num(r[key + " " + k]))]));
+
+/* ---------- definitions, exclusions, reconciliation ---------- */
+for (const k of D.classes){ const li = document.createElement("li"); li.append(txt("b", k + ": "), document.createTextNode(D.definitions[k])); $("defs").appendChild(li); }
+for (const s of D.method){ const li = document.createElement("li"); li.textContent = s; $("defs").appendChild(li); }
+table("np-table", ["Left out of every count by date", "CattleMax status", "Animals"],
+  D.not_placed.length ? D.not_placed.map(r => [r.reason, r.status, num(r.n)]) : [["none", "", "0"]]);
+{ const R = D.reconcile, parts = [];
+  if (R.active_not_placed) parts.push(num(R.active_not_placed) + " Active with no entry date recorded (not counted)");
+  if (R.active_entry_after_pull) parts.push(num(R.active_entry_after_pull) + " Active whose recorded purchase or birth date is after the pull date (not counted yet)");
+  if (R.sold_dead_after_pull) parts.push(num(R.sold_dead_after_pull) + " sold or dead with a recorded exit date after the pull date (still counted)");
+  const gap = R.cattlemax_active - R.counted_at_pull;
+  const explained = R.active_not_placed + R.active_entry_after_pull - R.sold_dead_after_pull;
+  $("recon").textContent = "Check against CattleMax: " + num(R.cattlemax_active) + " animals have status Active in the export; "
+    + num(R.counted_at_pull) + " are counted on the pull date (difference " + num(gap) + "). "
+    + (parts.length ? "Accounted for by: " + parts.join("; ") + ". " : "")
+    + (gap === explained ? "That accounts for the whole difference." : "Not accounted for: " + num(gap - explained) + "."); }
+
+function drawAll(){ invSet.draw(); barChart($("sold-chart"), "sold"); barChart($("died-chart"), "died"); }
+drawAll();
+addEventListener("scroll", () => { hideTip(); invSet.clear(); }, {passive: true});
+let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(drawAll, 120); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawAll);
+</script>
+</body>
+</html>
